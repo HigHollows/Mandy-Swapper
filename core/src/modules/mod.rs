@@ -1,5 +1,6 @@
 pub mod archive;
 pub mod builds;
+pub mod debug;
 pub mod diagnostics;
 pub mod downloads;
 pub mod gfx;

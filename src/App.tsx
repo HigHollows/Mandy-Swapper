@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Activity, Archive, BarChart3, Boxes, ClipboardCheck, CodeXml, Download, LayoutGrid, Layers, Search, Settings as Cog, Wrench, Gauge } from "lucide-react";
+import { Activity, Archive, BarChart3, Boxes, Bug, ClipboardCheck, CodeXml, Download, LayoutGrid, Layers, Search, Settings as Cog, Wrench, Gauge } from "lucide-react";
 import { call, on } from "./lib/api";
 import { setLocale, t } from "./lib/i18n";
 import type { AppState, Report } from "./lib/types";
@@ -19,12 +19,13 @@ import BuildSheet from "./pages/BuildSheet";
 import logo from "./assets/logo.png";
 
 const Workshop = lazy(() => import("./pages/Workshop"));
+const Debug = lazy(() => import("./pages/Debug"));
 
 const PAGES = [
   ["library", "Bibliothèque", LayoutGrid, Library], ["preparation", "Préparation", ClipboardCheck, Preparation],
   ["mods", "Mods", Boxes, Mods], ["profiles", "Profils", Layers, Profiles], ["saves", "Sauvegardes", Archive, Saves],
   ["downloads", "Téléchargements", Download, Downloads], ["stats", "Statistiques", BarChart3, Stats], ["perf", "Performances", Gauge, Performance],
-  ["tools", "Outils", Wrench, Tools], ["workshop", "Atelier", CodeXml, Workshop], ["settings", "Paramètres", Cog, Settings],
+  ["tools", "Outils", Wrench, Tools], ["workshop", "Atelier", CodeXml, Workshop], ["debug", "Débogage", Bug, Debug], ["settings", "Paramètres", Cog, Settings],
 ] as const;
 
 type Ask = { title: string; body: ReactNode; action: string; disabled?: boolean; done: (ok: boolean) => void };

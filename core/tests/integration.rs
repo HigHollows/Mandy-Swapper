@@ -618,3 +618,93 @@ fn requetes_de_l_interface_de_l_atelier() {
         serde_json::from_str::<mandy_core::modules::workspace::Request>(json).unwrap_or_else(|e| panic!("{json} : {e}"));
     }
 }
+
+#[test]
+fn niveaux_et_regroupement_des_journaux() {
+    use mandy_core::modules::debug::{group, level, Level};
+    assert_eq!(level("[INFO] plugin load complete: loaded=8, failed=0"), Level::Info);
+    assert_eq!(level("[WARN] game ui: read failed"), Level::Warn);
+    assert_eq!(level("[ERROR] x"), Level::Error);
+    assert_eq!(level("load finished, failed=0"), Level::Info);
+    assert_eq!(level("Unhandled exception at 0x10"), Level::Error);
+    let g = group("[WARN] a 1\n[ERROR] hook 0x7FF9AD at 12\n[ERROR] hook 0x1000 at 7\n[INFO] rien");
+    assert_eq!((g.len(), g[0].level, g[0].count), (2, Level::Error, 2));
+}
+
+#[test]
+fn plantages_windows_et_anonymisation() {
+    use mandy_core::modules::debug::{anonymize, parse_crashes};
+    // Même forme que la sortie réelle de wevtutil ; valeurs fictives.
+    let event = |provider: &str, id: u32, data: &str| format!("<Event xmlns='x'><System><Provider Name='{provider}'/><EventID>{id}</EventID><TimeCreated SystemTime='2026-12-23T19:05:13.5738015Z'/></System><EventData>{data}</EventData></Event>");
+    let data = |v: &[&str]| v.iter().enumerate().map(|(i, x)| format!("<Data Name='f{i}'>{x}</Data>")).collect::<String>();
+    let xml = [
+        event("Application Error", 1000, &data(&["Game.exe", "1", "0", "plug&amp;in.asi", "1", "0", "c0000005", "0x1a2b"])),
+        event("Application Hang", 1002, &(data(&["game.exe"]) + "<Data Name='v'/>")),
+        event("Application Error", 1000, &data(&["autre.exe"])),
+        event("Autre source", 1000, &data(&["game.exe"])),
+    ]
+    .join("\n");
+    let c = parse_crashes(&xml, &["game.exe".into()]);
+    assert_eq!(c.len(), 2);
+    assert_eq!((c[0].kind.as_str(), c[0].module.as_str(), c[0].code.as_str(), c[0].meaning.as_str()), ("crash", "plug&in.asi", "c0000005", "Violation d'accès mémoire."));
+    assert_eq!((c[1].kind.as_str(), c[1].time), ("hang", 1798052713));
+
+    let text = r"C:\Users\Jean Dupont\a et c:/users/jean dupont/b";
+    assert_eq!(anonymize(text, r"C:\Users\Jean Dupont"), r"%USERPROFILE%\a et %USERPROFILE%/b");
+}
+
+#[test]
+fn centre_de_debogage_sur_une_fausse_build() {
+    use mandy_core::modules::debug::{handle, Request as R};
+    let e = env();
+    let builds = setup(&e);
+    let conn = e.ctx.db().unwrap();
+    let b = builds.iter().find(|b| b.name.to_lowercase().contains("vodka")).unwrap();
+    let id = b.id;
+    let log = Path::new(&b.runtime_dir).join("vise.log");
+    put(&log, "[INFO] début\n[ERROR] extra.asi: load failed\n");
+    let ask = |r| handle(&e.ctx, &conn, r);
+    let path = log.display().to_string();
+
+    let logs = ask(R::Logs { build_id: id }).unwrap();
+    assert!(logs.as_array().unwrap().iter().any(|l| l["path"].as_str().unwrap().ends_with("vise.log")));
+    let first = ask(R::Tail { build_id: id, path: path.clone(), offset: 0 }).unwrap();
+    assert_eq!(first["lines"].as_array().unwrap().len(), 2);
+    // La ligne incomplète attend le passage suivant.
+    std::fs::OpenOptions::new().append(true).open(&log).unwrap().write_all(b"[WARN] suite\ncoup").unwrap();
+    let next = ask(R::Tail { build_id: id, path: path.clone(), offset: first["offset"].as_u64().unwrap() }).unwrap();
+    assert_eq!((next["reset"] == false, next["lines"].as_array().unwrap().len()), (true, 1));
+
+    let analysis = ask(R::Analyze { build_id: id, path: path.clone() }).unwrap();
+    assert_eq!(analysis["groups"][0]["level"], "error");
+    assert_eq!(analysis["mods"].as_array().unwrap().len(), 1);
+    assert_eq!(ask(R::Search { build_id: id, query: "EXTRA.asi".into() }).unwrap().as_array().unwrap().len(), 1);
+
+    // Hors des dossiers de la build ou autre extension : refusé.
+    put(&e.root.join("ailleurs.log"), "x");
+    assert!(ask(R::Tail { build_id: id, path: e.root.join("ailleurs.log").display().to_string(), offset: 0 }).is_err());
+    assert!(ask(R::Tail { build_id: id, path: b.engine_exe.clone(), offset: 0 }).is_err());
+
+    let activity = ask(R::Activity { build_id: id, since: 0 }).unwrap();
+    assert!(activity["processes"].as_array().unwrap().is_empty() && activity["total"].as_u64().unwrap() > 3);
+    let report = e.root.join("rapport.md");
+    ask(R::Report { build_id: id, dest: report.display().to_string() }).unwrap();
+    let text = fs::read_to_string(report).unwrap();
+    assert!(text.contains("## Contrôles") && text.contains("extra.asi: load failed"), "{text}");
+}
+
+#[test]
+fn requetes_de_l_interface_de_debogage() {
+    // Formes exactes envoyées par src/pages/Debug.tsx.
+    for json in [
+        r#"{"action":"logs","build_id":1}"#,
+        r#"{"action":"tail","build_id":1,"path":"a.log","offset":0}"#,
+        r#"{"action":"analyze","build_id":1,"path":"a.log"}"#,
+        r#"{"action":"search","build_id":1,"query":"ab"}"#,
+        r#"{"action":"crashes","build_id":1}"#,
+        r#"{"action":"activity","build_id":1,"since":0}"#,
+        r#"{"action":"report","build_id":1,"dest":"r.md"}"#,
+    ] {
+        serde_json::from_str::<mandy_core::modules::debug::Request>(json).unwrap_or_else(|e| panic!("{json} : {e}"));
+    }
+}

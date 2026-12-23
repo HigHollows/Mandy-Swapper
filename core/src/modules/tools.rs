@@ -44,7 +44,7 @@ pub fn logs(conn: &Connection, build_id: i64) -> Result<Vec<FileRef>> {
     Ok(v)
 }
 
-fn ensure_owned(conn: &Connection, build_id: i64, path: &Path) -> Result<Build> {
+pub(crate) fn ensure_owned(conn: &Connection, build_id: i64, path: &Path) -> Result<Build> {
     let b = builds::get(conn, build_id)?;
     let declared = b.config_paths.iter().any(|c| super::process::same_path(c, &path.to_string_lossy()));
     if !declared && !owned(&b).iter().any(|d| fsx::is_within(path, d)) {
