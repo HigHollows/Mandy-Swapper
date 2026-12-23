@@ -1,15 +1,8 @@
-import { json } from "@codemirror/lang-json";
-import { javascript } from "@codemirror/lang-javascript";
-import { xml } from "@codemirror/lang-xml";
-import { StreamLanguage } from "@codemirror/language";
-import { lua } from "@codemirror/legacy-modes/mode/lua";
-import { properties } from "@codemirror/legacy-modes/mode/properties";
-import { toml } from "@codemirror/legacy-modes/mode/toml";
-import { yaml } from "@codemirror/legacy-modes/mode/yaml";
 import { vscodeDark } from "@uiw/codemirror-theme-vscode";
 import CodeMirror from "@uiw/react-codemirror";
 import { FileArchive, FilePlus2, FolderInput, FolderOpen, Package, Plus, Save } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { language } from "../lib/editor";
 import { call, pickFile, pickFolder, pickSave } from "../lib/api";
 import { bytes, dateTime } from "../lib/format";
 import { t } from "../lib/i18n";
@@ -32,12 +25,6 @@ const TABS = ["Fichiers", "Informations", "Versions", "Git", "Historique"] as co
 const drafts = new Map<string, Doc>();
 let lastProject = "";
 
-const LANGUAGES: Record<string, () => ReturnType<typeof json> | ReturnType<typeof StreamLanguage.define>> = {
-  json: () => json(), js: () => javascript(), ts: () => javascript({ typescript: true }), xml: () => xml(), meta: () => xml(),
-  lua: () => StreamLanguage.define(lua), luau: () => StreamLanguage.define(lua), ini: () => StreamLanguage.define(properties),
-  cfg: () => StreamLanguage.define(properties), toml: () => StreamLanguage.define(toml), yaml: () => StreamLanguage.define(yaml), yml: () => StreamLanguage.define(yaml),
-};
-const language = (path: string) => { const l = LANGUAGES[path.split(".").pop()!.toLowerCase()]; return l ? [l()] : []; };
 
 /** Demande un texte court (nom de projet, chemin de fichier, libellé). */
 function Ask({ title, label, initial = "", action, extra, onClose, onOk }: { title: string; label: string; initial?: string; action: string; extra?: ReactNode; onClose: () => void; onOk: (v: string) => void }) {

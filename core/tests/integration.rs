@@ -708,3 +708,79 @@ fn requetes_de_l_interface_de_debogage() {
         serde_json::from_str::<mandy_core::modules::debug::Request>(json).unwrap_or_else(|e| panic!("{json} : {e}"));
     }
 }
+
+#[test]
+fn explorateur_de_donnees() {
+    use mandy_core::modules::explorer::{find, handle, signature, Request as R, Stamp, Target};
+    assert_eq!(signature(b"9FPRp\xb0\x01\0"), "Archive RAGE (RPF), non décodée");
+    assert!(signature(b"RDS5\xef\x60\0\0").contains("RDS5"));
+    assert_eq!(signature(b"[section]\n"), "Texte");
+
+    let e = env();
+    let builds = setup(&e);
+    let conn = e.ctx.db().unwrap();
+    let b = builds.iter().find(|b| b.name.to_lowercase().contains("vodka")).unwrap();
+    let rt = Path::new(&b.runtime_dir);
+    put(&rt.join("a.ini"), "un\ndeux\n");
+    put(&rt.join("b.ini"), "un\ntrois\n");
+    let at = |rel: &str| Target { build_id: b.id, root: "runtime".into(), rel: rel.into() };
+    let ask = |r| handle(&e.ctx, &conn, r);
+
+    assert!(ask(R::Roots { build_id: b.id }).unwrap().as_array().unwrap().iter().any(|r| r["key"] == "game"));
+    // Aucune sortie du dossier de la build.
+    for bad in ["../vodka/x", "C:/Windows/win.ini", "plugins/../../x"] {
+        assert!(ask(R::Info { at: at(bad) }).is_err(), "{bad}");
+    }
+    assert!(ask(R::List { at: Target { build_id: b.id, root: "ailleurs".into(), rel: String::new() } }).is_err());
+
+    let info = ask(R::Info { at: at("a.ini") }).unwrap();
+    assert!(info["kind"] == "Texte" && info["editable"] == true && info["text"] == "un\ndeux\n", "{info}");
+    assert_eq!(ask(R::Hex { at: at("a.ini"), offset: 3 }).unwrap()["bytes"][0], b'd');
+    assert_eq!(ask(R::Find { at: at("a.ini"), offset: 0, needle: "64 65".into(), hex: true }).unwrap(), 3);
+    let cmp = ask(R::Compare { a: at("a.ini"), b: at("b.ini") }).unwrap();
+    assert!(cmp["first"] == 3 && cmp["lines"].as_array().unwrap().len() == 3, "{cmp}");
+    assert_eq!(ask(R::Search { at: at(""), query: "TROIS".into(), content: true }).unwrap()[0]["rel"], "b.ini");
+    assert!(ask(R::Catalog { at: at("") }).unwrap()["kinds"].as_array().unwrap().iter().any(|k| k["ext"] == "ini" && k["count"] == 2));
+
+    // Occurrence à cheval sur deux blocs de lecture.
+    let big = e.root.join("gros.bin");
+    let mut bytes = vec![0u8; (1 << 20) - 2];
+    bytes.extend_from_slice(b"MARQUE");
+    fs::write(&big, bytes).unwrap();
+    assert_eq!(find(&big, 0, b"MARQUE").unwrap(), Some((1 << 20) - 2));
+
+    // Référence : ajout, disparition et changement sont signalés.
+    assert!(ask(R::Check { at: at("") }).unwrap().is_null());
+    let mut files: Vec<Stamp> = serde_json::from_value(ask(R::Walk { at: at("") }).unwrap()).unwrap();
+    files.iter_mut().find(|f| f.rel == "a.ini").unwrap().sha = ask(R::Hash { at: at("a.ini") }).unwrap().as_str().map(String::from);
+    ask(R::BaselineSave { at: at(""), files }).unwrap();
+    put(&rt.join("a.ini"), "changé et plus long\n");
+    put(&rt.join("nouveau.txt"), "n");
+    fs::remove_file(rt.join("b.ini")).unwrap();
+    let c = ask(R::Check { at: at("") }).unwrap();
+    assert_eq!((c["changed"][0].as_str(), c["added"][0].as_str(), c["missing"][0].as_str()), (Some("a.ini"), Some("nouveau.txt"), Some("b.ini")));
+    assert_eq!(c["hashed"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn requetes_de_l_interface_de_l_explorateur() {
+    // Formes exactes envoyées par src/pages/Explorer.tsx.
+    let at = r#"{"build_id":1,"root":"runtime","rel":"a"}"#;
+    for json in [
+        r#"{"action":"roots","build_id":1}"#.to_string(),
+        format!(r#"{{"action":"list","at":{at}}}"#),
+        format!(r#"{{"action":"info","at":{at}}}"#),
+        format!(r#"{{"action":"hex","at":{at},"offset":0}}"#),
+        format!(r#"{{"action":"find","at":{at},"offset":0,"needle":"a","hex":false}}"#),
+        format!(r#"{{"action":"hash","at":{at}}}"#),
+        format!(r#"{{"action":"compare","a":{at},"b":{at}}}"#),
+        format!(r#"{{"action":"catalog","at":{at}}}"#),
+        format!(r#"{{"action":"files","at":{at},"ext":"rpf"}}"#),
+        format!(r#"{{"action":"search","at":{at},"query":"ab","content":true}}"#),
+        format!(r#"{{"action":"walk","at":{at}}}"#),
+        format!(r#"{{"action":"baseline_save","at":{at},"files":[{{"rel":"a","size":1,"mtime":2,"sha":"x"}}]}}"#),
+        format!(r#"{{"action":"check","at":{at}}}"#),
+    ] {
+        serde_json::from_str::<mandy_core::modules::explorer::Request>(&json).unwrap_or_else(|e| panic!("{json} : {e}"));
+    }
+}

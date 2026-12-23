@@ -3,6 +3,7 @@ pub mod builds;
 pub mod debug;
 pub mod diagnostics;
 pub mod downloads;
+pub mod explorer;
 pub mod gfx;
 pub mod icon;
 pub mod modlogo;

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Non publié
+- Données : explorateur des dossiers d'une build, informations et empreintes, vue hexadécimale, catalogue, recherche, comparaison et contrôle d'intégrité (voir docs/EXPLORATEUR.md).
 - Débogage : journaux en direct et analysés, recherche, plantages signalés par Windows, processus et fichiers modifiés, dépendances, parties, rapport de diagnostic (voir docs/DEBOGAGE.md).
 - Atelier de mods : projets, éditeur de code, versions, comparaison, paquet installable et Git local (voir docs/ATELIER.md).
 - Performances : mesures du PC, overlay transparent, sessions enregistrées, comparaison et export (CSV, JSON, HTML). FPS avec PresentMon (voir docs/PERFORMANCE.md).
