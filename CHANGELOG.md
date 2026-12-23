@@ -1,6 +1,7 @@
 # Changelog
 
 ## Non publié
+- Refonte de l'interface : palette graphite, logo Mandy, tableau de bord et cartes revus.
 - Les cartes des builds affichent l'icône du launcher, lue dans son exécutable.
 
 ## 0.1.0 - non publiée

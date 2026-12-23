@@ -5,7 +5,7 @@ import { call, pickFile, pickFolder } from "../lib/api";
 import { bytes, date } from "../lib/format";
 import { t } from "../lib/i18n";
 import type { Mod } from "../lib/types";
-import { Art, Badge, Btn, Card, Empty, Field, IconBtn, ImagePick, Modal, Select, Title, useApp } from "../lib/ui";
+import { Art, Badge, Btn, Card, Empty, Field, IconBtn, ImagePick, Modal, Note, Select, Title, useApp } from "../lib/ui";
 
 type PlanFile = { source: string; root: string; dest: string };
 type Plan = { files: PlanFile[]; recognized: boolean; warnings: string[] };
@@ -42,28 +42,28 @@ export default function Mods() {
         <Btn variant="primary" icon={<PackagePlus size={15} />} onClick={async () => { const f = await pickFile(["zip", "rar", "7z", "asi", "luau"]); if (f) setInstall(f); }}>{t("Importer un mod")}</Btn>
       </>}>Mods</Title>
 
-      {drag && <div className="mb-3 rounded-2xl border-2 border-dashed border-accent p-8 text-center">{t("Déposez l'archive pour la prévisualiser")}</div>}
+      {drag && <div className="mb-3 rounded-xl border border-dashed border-accent/70 p-8 text-center">{t("Déposez l'archive pour la prévisualiser")}</div>}
       {conflicts.length > 0 && (
-        <Card className="mb-4 !border-amber-400/40">
-          <b className="text-amber-300">{conflicts.length} {t("point(s) à vérifier")}</b>
+        <Card className="mb-4 border-l-2 !border-l-warn">
+          <b className="text-warn">{conflicts.length} {t("point(s) à vérifier")}</b>
           <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-xs">{conflicts.map((c, i) => <li key={i} className="break-all"><b>{c.mods.join(" / ")}</b> — {c.detail}<span className="text-dim"> · {c.solution}</span></li>)}</ul>
         </Card>
       )}
-      <div className="mb-3 flex gap-2">
+      <div className="mb-4 flex gap-2">
         <input className="input" placeholder={t("Filtrer…")} value={filter} onChange={(e) => setFilter(e.target.value)} />
         <Select value={category} onChange={setCategory} options={[["", t("Toutes les catégories")], ...state.categories.map((c) => [c, t(c)] as [string, string])]} />
       </div>
       {mods.length === 0 && <Empty>{t("Aucun mod. Glissez une archive ZIP, RAR ou 7Z dans la fenêtre.")}</Empty>}
       <ul className="space-y-2">
         {mods.map((m) => (
-          <li key={m.id} className="flex items-center gap-3 rounded-xl border border-line bg-panel p-2.5">
+          <li key={m.id} className="flex items-center gap-4 rounded-xl border border-line bg-panel p-3 transition-colors hover:border-dim/40">
             <Art path={m.image} seed={m.name} className="h-12 w-20 shrink-0 rounded-lg" />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2"><b className="truncate">{m.name}</b>{m.version && <span className="text-dim">{m.version}</span>}<Badge>{t(m.category)}</Badge>{!m.managed && <Badge tone="accent">{t("détecté")}</Badge>}</div>
               <div className="truncate text-xs text-dim">{m.author && `${m.author} · `}{m.files.length} {t("fichier(s)")} · {bytes(m.size)} · {date(m.installed_at)} · {m.files[0]?.rel}</div>
             </div>
             <label className="flex cursor-pointer items-center gap-2 text-xs">
-              <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={m.enabled} onChange={() => preview(`${m.enabled ? t("Désactiver") : t("Activer")} « ${m.name} »`, "mod_set_enabled", { id: m.id, enabled: !m.enabled }, t("Fait"))} />
+              <input type="checkbox" checked={m.enabled} onChange={() => preview(`${m.enabled ? t("Désactiver") : t("Activer")} « ${m.name} »`, "mod_set_enabled", { id: m.id, enabled: !m.enabled }, t("Fait"))} />
               {m.enabled ? t("Activé") : t("Désactivé")}
             </label>
             <IconBtn label={t("Détails")} icon={<Pencil size={15} />} onClick={() => setEdit(m)} />
@@ -97,23 +97,23 @@ function Installer({ source, buildId, onClose }: { source: string; buildId: numb
       <p className="selectable mb-3 break-all text-xs text-dim">{source}</p>
       {!plan ? <p>{t("Analyse…")}</p> : (
         <div className="space-y-3">
-          {plan.warnings.map((w) => <p key={w} className="rounded-lg border border-amber-400/30 p-2 text-amber-200">{w}</p>)}
+          {plan.warnings.map((w) => <Note key={w}>{w}</Note>)}
           <div className="grid grid-cols-3 gap-2">
             {field("Nom", "name")}{field("Auteur", "author")}{field("Version", "version")}
             <Field label={t("Catégorie")}><Select value={meta.category} onChange={(category) => setMeta({ ...meta, category })} options={state.categories.map((c) => [c, t(c)])} className="!w-full" /></Field>
             <Field label={t("Build cible")}><Select value={build} onChange={setBuild} options={state.builds.map((b) => [b.id, b.name])} className="!w-full" /></Field>
             {field("URL d'origine", "url")}{field("Description", "description")}{field("Dépendances (noms, virgules)", "requires")}{field("Incompatibles (noms, virgules)", "incompatible")}
           </div>
-          <table className="w-full text-xs">
-            <thead className="text-left text-dim"><tr><th className="py-1">{t("Fichier de l'archive")}</th><th>{t("Destination")}</th><th>{t("Chemin")}</th></tr></thead>
+          <table className="table text-xs">
+            <thead><tr><th>{t("Fichier de l'archive")}</th><th>{t("Destination")}</th><th>{t("Chemin")}</th></tr></thead>
             <tbody>{plan.files.slice(0, 300).map((f, i) => (
-              <tr key={f.source} className="border-t border-line/60"><td className="selectable max-w-64 break-all py-1 pr-2">{f.source}</td>
-                <td><Select value={f.root} onChange={(root) => edit(i, { root, dest: f.dest || f.source })} options={ROOTS.map(([v, l]) => [v, t(l)])} className="!py-1" /></td>
-                <td><input className="input !py-1" value={f.dest} disabled={!f.root} onChange={(e) => edit(i, { dest: e.target.value })} /></td></tr>
+              <tr key={f.source}><td className="selectable max-w-64 break-all">{f.source}</td>
+                <td><Select value={f.root} onChange={(root) => edit(i, { root, dest: f.dest || f.source })} options={ROOTS.map(([v, l]) => [v, t(l)])} className="!h-8" /></td>
+                <td><input className="input !h-8" value={f.dest} disabled={!f.root} onChange={(e) => edit(i, { dest: e.target.value })} /></td></tr>
             ))}</tbody>
           </table>
           {plan.files.length > 300 && <p className="text-dim">+ {plan.files.length - 300} {t("fichiers (destination proposée conservée)")}</p>}
-          {plan.files.some((f) => f.root === "game") && <label className="flex gap-2 text-amber-200"><input type="checkbox" checked={allowGame} onChange={(e) => setAllowGame(e.target.checked)} />{t("J'autorise l'écriture dans le dossier du jeu, partagé par toutes les builds.")}</label>}
+          {plan.files.some((f) => f.root === "game") && <label className="flex items-center gap-2 text-warn"><input type="checkbox" checked={allowGame} onChange={(e) => setAllowGame(e.target.checked)} />{t("J'autorise l'écriture dans le dossier du jeu, partagé par toutes les builds.")}</label>}
         </div>
       )}
     </Modal>

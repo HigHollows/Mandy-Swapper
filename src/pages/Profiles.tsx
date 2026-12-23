@@ -28,13 +28,13 @@ export default function Profiles() {
       {profiles.length === 0 && <Empty>{t("Aucun profil. Un profil fige la liste des mods actifs d'une build (Vanilla, Graphics, Ultimate…).")}</Empty>}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {profiles.map((p) => (
-          <article key={p.id} className={`overflow-hidden rounded-2xl border bg-panel ${build.active_profile_id === p.id ? "border-accent/70" : "border-line"}`}>
-            <Art path={p.image} seed={p.name} className="h-24 w-full" />
+          <article key={p.id} className={`overflow-hidden rounded-xl border bg-panel ${build.active_profile_id === p.id ? "border-accent/50" : "border-line"}`}>
+            <Art path={p.image} seed={p.name} className="h-28 w-full" />
             <div className="space-y-2 p-3">
               <div className="flex justify-between"><b>{p.name}</b>{build.active_profile_id === p.id && <Badge tone="accent">{t("actif")}</Badge>}</div>
               <p className="text-xs text-dim">{Object.values(p.mods).filter(Boolean).length} {t("mod(s) activé(s)")} {p.notes && `· ${p.notes}`}</p>
-              <div className="flex flex-wrap gap-1">
-                <Btn variant="primary" onClick={() => preview(`${t("Activer le profil")} « ${p.name} »`, "profile_activate", { id: p.id }, t("Profil activé"))}>{t("Activer")}</Btn>
+              <div className="flex flex-wrap gap-0.5">
+                <Btn onClick={() => preview(`${t("Activer le profil")} « ${p.name} »`, "profile_activate", { id: p.id }, t("Profil activé"))}>{t("Activer")}</Btn>
                 <Btn onClick={() => play(buildId, p.id)}>{t("Jouer")}</Btn>
                 <IconBtn label={t("Modifier")} icon={<Pencil size={14} />} onClick={() => setEdit(p)} />
                 <IconBtn label={t("Dupliquer")} icon={<Copy size={14} />} onClick={() => setEdit({ ...p, id: 0, name: `${p.name} (2)` })} />
@@ -46,7 +46,7 @@ export default function Profiles() {
         ))}
       </div>
       {profiles.length > 1 && (
-        <div className="mt-5 rounded-2xl border border-line bg-panel p-4">
+        <div className="mt-5 rounded-xl border border-line bg-panel p-5">
           <div className="mb-2 flex items-center gap-2"><b>{t("Comparer")}</b>
             {[0, 1].map((i) => <Select key={i} value={cmp[i]} onChange={(v) => setCmp(i ? [cmp[0], v] : [v, cmp[1]])} options={[[0, "—"], ...profiles.map((p) => [p.id, p.name] as [number, string])]} />)}</div>
           {a && b && <ul className="text-sm">{mods.filter((m) => !!a.mods[m.id] !== !!b.mods[m.id]).map((m) => <li key={m.id}>{m.name} — {a.mods[m.id] ? a.name : b.name} {t("uniquement")}</li>)}

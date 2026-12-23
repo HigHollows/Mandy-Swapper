@@ -5,7 +5,7 @@ import { t } from "../lib/i18n";
 import type { Check } from "../lib/types";
 import { Btn, Card, Empty, Select, Title, useApp } from "../lib/ui";
 
-const ICON = { ok: [CheckCircle2, "text-emerald-400", "OK"], warn: [TriangleAlert, "text-amber-300", "Avertissement"], error: [XCircle, "text-red-400", "Erreur"], unknown: [CircleHelp, "text-dim", "Non vérifié"] } as const;
+const ICON = { ok: [CheckCircle2, "text-ok", "OK"], warn: [TriangleAlert, "text-warn", "Avertissement"], error: [XCircle, "text-danger", "Erreur"], unknown: [CircleHelp, "text-dim", "Non vérifié"] } as const;
 
 export default function Preparation() {
   const { state, run, play } = useApp();
@@ -28,7 +28,7 @@ export default function Preparation() {
             <Btn icon={<Play size={14} />} disabled={count("error") > 0} onClick={() => play(id)}>{t("Lancer")}</Btn>
           </div>
           <ul>{checks.map((c, i) => { const [Icon, color, label] = ICON[c.status]; return (
-            <li key={i} className="flex gap-3 border-t border-line py-2.5"><Icon size={18} className={`mt-0.5 shrink-0 ${color}`} aria-label={t(label)} />
+            <li key={i} className="flex gap-3 border-t border-line py-3"><Icon size={18} className={`mt-0.5 shrink-0 ${color}`} aria-label={t(label)} />
               <div className="min-w-0"><div>{c.label} <span className={`text-xs ${color}`}>{t(label)}</span></div><div className="selectable break-all text-xs text-dim">{c.detail}</div></div></li>
           ); })}</ul>
         </Card>

@@ -69,7 +69,7 @@ export default function Onboarding({ onClose }: { onClose: () => void }) {
       )}
       {step === 2 && (
         <div className="space-y-3">
-          <div className="h-1.5 overflow-hidden rounded bg-raised"><div className="h-full w-1/3 animate-pulse rounded bg-accent" /></div>
+          <div className="h-1.5 overflow-hidden rounded bg-raised"><div className="h-full w-1/3 animate-pulse rounded bg-accent2" /></div>
           <p>{progress.dirs} {t("dossiers")} · {progress.files} {t("fichiers")} · {elapsed} s · {progress.found} {t("trouvé(s)")}</p>
           <p className="truncate text-xs text-dim">{progress.current}</p>
         </div>
@@ -82,7 +82,7 @@ export default function Onboarding({ onClose }: { onClose: () => void }) {
           {keep.map((r, i) => {
             const known = state.builds.some((b) => b.runtime_dir.toLowerCase() === r.path.toLowerCase());
             return (
-              <div key={r.path} className={`space-y-2 rounded-xl border p-3 ${r.on ? "border-accent/60" : "border-line"}`}>
+              <div key={r.path} className={`space-y-2 rounded-lg border bg-bg p-4 ${r.on ? "border-accent/50" : "border-line"}`}>
                 <div className="flex items-center gap-3">
                   <input type="checkbox" checked={r.on} disabled={known} onChange={(e) => edit(i, { on: e.target.checked })} aria-label={r.name} />
                   <input className="input !w-48" value={r.name} onChange={(e) => edit(i, { name: e.target.value })} />
@@ -94,7 +94,7 @@ export default function Onboarding({ onClose }: { onClose: () => void }) {
             );
           })}
           {result.archives.length > 0 && <details><summary>{result.archives.length} {t("archive(s) liée(s) repérée(s)")}</summary><ul className="selectable text-xs text-dim">{result.archives.map((a) => <li key={a} className="break-all">{a}</li>)}</ul></details>}
-          {result.errors.length > 0 && <details><summary className="text-amber-300">{result.errors.length} {t("dossier(s) inaccessible(s)")}</summary><ul className="text-xs text-dim">{result.errors.map((a) => <li key={a}>{a}</li>)}</ul></details>}
+          {result.errors.length > 0 && <details><summary className="text-warn">{result.errors.length} {t("dossier(s) inaccessible(s)")}</summary><ul className="text-xs text-dim">{result.errors.map((a) => <li key={a}>{a}</li>)}</ul></details>}
         </div>
       )}
     </Modal>

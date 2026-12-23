@@ -37,7 +37,7 @@ export default function Saves() {
         </div></div>
         {saves.length === 0 && <p className="text-dim">{t("Aucune sauvegarde pour cette build.")}</p>}
         <ul>{saves.map((s) => (
-          <li key={s.id} className="flex items-center gap-3 border-t border-line py-2">
+          <li key={s.id} className="flex items-center gap-3 border-t border-line py-3">
             <div className="min-w-0 flex-1"><div className="truncate">{s.name} <Badge>{t(s.reason)}</Badge></div><div className="text-xs text-dim">{dateTime(s.created)} · {bytes(s.size)}</div></div>
             <Btn icon={<History size={14} />} onClick={() => preview(`${t("Restaurer")} « ${s.name} »`, "save_restore", { id: s.id }, t("Sauvegarde restaurée"))}>{t("Restaurer")}</Btn>
             <IconBtn label={t("Renommer")} icon={<Pencil size={14} />} onClick={() => setRename({ id: s.id, name: s.name })} />
@@ -49,12 +49,12 @@ export default function Saves() {
       <Card>
         <div className="mb-2 flex items-center justify-between"><H2>{t("Snapshots (centre de restauration)")}</H2><div className="flex items-center gap-3">
           <label className="flex gap-2 text-xs"><input type="checkbox" checked={includeGame} onChange={(e) => setGame(e.target.checked)} />{t("Suivre aussi le dossier du jeu")}</label>
-          <Btn variant="primary" disabled={busy} onClick={() => busyRun(() => call("snapshot_create", { buildId, name, includeGame }), t("Snapshot créé"))}>{busy ? t("Capture…") : t("Créer un snapshot")}</Btn>
+          <Btn disabled={busy} onClick={() => busyRun(() => call("snapshot_create", { buildId, name, includeGame }), t("Snapshot créé"))}>{busy ? t("Capture…") : t("Créer un snapshot")}</Btn>
         </div></div>
         <p className="mb-2 text-xs text-dim">{t("Contenu conservé et dédupliqué jusqu'à 64 Mo par fichier. Les archives volumineuses du jeu sont seulement surveillées (taille et date), jamais dupliquées.")}</p>
         {snaps.length === 0 && <p className="text-dim">{t("Aucun snapshot.")}</p>}
         <ul>{snaps.map((s) => (
-          <li key={s.id} className="flex items-center gap-3 border-t border-line py-2">
+          <li key={s.id} className="flex items-center gap-3 border-t border-line py-3">
             <div className="min-w-0 flex-1"><div className="truncate">{s.name} <Badge>{t(s.reason)}</Badge>{s.include_game && <Badge tone="accent">{t("jeu inclus")}</Badge>}</div>
               <div className="text-xs text-dim">{dateTime(s.created)} · {s.files} {t("fichiers")} · {s.stored} {t("restaurables")} · {bytes(s.size)} {t("décrits")}</div></div>
             <Btn onClick={async () => { const list = await run(() => call<{ rel: string; kind: string; restorable: boolean }[]>("snapshot_compare", { id: s.id })); if (list) setDeltas({ snap: s, list }); }}>{t("Comparer")}</Btn>
@@ -66,7 +66,7 @@ export default function Saves() {
       {rename && <Modal title={t("Renommer")} onClose={() => setRename(null)} footer={<Btn variant="primary" onClick={async () => { await run(() => call("save_rename", rename)); setRename(null); }}>{t("Enregistrer")}</Btn>}>
         <input autoFocus className="input" value={rename.name} onChange={(e) => setRename({ ...rename, name: e.target.value })} /></Modal>}
       {deltas && <Modal title={deltas.snap.name} onClose={() => setDeltas(null)} wide>
-        {deltas.list.length === 0 ? <p>{t("Aucune différence.")}</p> : <ul className="selectable text-xs">{deltas.list.slice(0, 800).map((d) => <li key={d.kind + d.rel} className="flex gap-3 border-b border-line/50 py-1"><b className="w-20 text-accent">{t(d.kind)}</b><span className="break-all">{d.rel}{!d.restorable && <span className="text-amber-300"> — {t("non restaurable")}</span>}</span></li>)}</ul>}
+        {deltas.list.length === 0 ? <p>{t("Aucune différence.")}</p> : <ul className="selectable text-xs">{deltas.list.slice(0, 800).map((d) => <li key={d.kind + d.rel} className="flex gap-3 border-b border-line/50 py-1"><b className="w-20 shrink-0 font-normal text-accent">{t(d.kind)}</b><span className="break-all">{d.rel}{!d.restorable && <span className="text-warn"> — {t("non restaurable")}</span>}</span></li>)}</ul>}
       </Modal>}
     </div>
   );

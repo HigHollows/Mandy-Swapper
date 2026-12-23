@@ -4,7 +4,7 @@ import { call, on } from "../lib/api";
 import { bytes, dateTime, duration } from "../lib/format";
 import { t } from "../lib/i18n";
 import type { Source } from "../lib/types";
-import { Badge, Btn, Card, Field, H2, IconBtn, Modal, Title, useApp } from "../lib/ui";
+import { Badge, Btn, Card, Field, H2, IconBtn, Meter, Modal, Note, Title, useApp } from "../lib/ui";
 
 type Live = { id: number; received: number; total: number | null; speed: number };
 const LABEL: Record<string, string> = { queued: "En attente", running: "En cours", paused: "En pause", scanning: "Analyse antivirus", done: "Terminé", error: "Erreur", cancelled: "Annulé" };
@@ -33,11 +33,11 @@ export default function Downloads() {
           const p = d.status === "running" ? live[d.id] : undefined;
           const received = p?.received ?? d.received, total = p?.total ?? d.total;
           return (
-            <li key={d.id} className="border-t border-line py-2">
+            <li key={d.id} className="border-t border-line py-3">
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1"><div className="truncate">{d.file_name} <Badge tone={d.status === "done" ? "ok" : d.status === "error" ? "error" : "dim"}>{t(LABEL[d.status] ?? d.status)}</Badge>{d.scan && <Badge tone={d.scan.startsWith("aucune") ? "ok" : "warn"}>{d.scan}</Badge>}</div>
                   <div className="text-xs text-dim">{bytes(received)}{total ? ` / ${bytes(total)}` : ""}{p && ` · ${bytes(p.speed)}/s`}{p?.speed && total ? ` · ${duration(Math.ceil((total - received) / p.speed))}` : ""} · {dateTime(d.created)}</div>
-                  {d.error && <div className="text-xs text-red-300">{d.error}</div>}
+                  {d.error && <div className="text-xs text-danger">{d.error}</div>}
                   {d.sha256 && <div className="selectable truncate text-[11px] text-dim">SHA-256 {d.sha256}</div>}</div>
                 {d.status === "running" && <IconBtn label={t("Pause")} icon={<Pause size={15} />} onClick={() => run(() => call("download_control", { id: d.id, cancel: false }))} />}
                 {(d.status === "paused" || d.status === "error") && <IconBtn label={t("Reprendre")} icon={<Play size={15} />} onClick={() => run(() => call("download_resume", { id: d.id }))} />}
@@ -48,17 +48,17 @@ export default function Downloads() {
                   await run(() => call("download_remove", { id: d.id, deleteFile: del }));
                 }} />}
               </div>
-              {total ? <div className="mt-1 h-1 rounded bg-raised"><div className="h-full rounded bg-accent" style={{ width: `${Math.min(100, (received / total) * 100)}%` }} /></div> : null}
+              {total ? <Meter className="mt-2" value={(received / total) * 100} /> : null}
             </li>
           );
         })}</ul>
       </Card>
       <Card>
         <div className="mb-2 flex justify-between"><H2>{t("Sources de mods")}</H2><Btn icon={<Plus size={14} />} onClick={() => setSource({ id: 0, name: "", url: "https://", logo: "", description: "", kind: "site", enabled: true, compat: "non vérifiée", access: "navigateur" })}>{t("Ajouter")}</Btn></div>
-        <p className="mb-2 text-xs text-amber-200">{t("Aucune source ne garantit la compatibilité GTA VI. Un mod GTA V n'est pas un mod GTA VI.")}</p>
+        <Note className="mb-3">{t("Aucune source ne garantit la compatibilité GTA VI. Un mod GTA V n'est pas un mod GTA VI.")}</Note>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{state.sources.map((s) => (
-          <div key={s.id} className={`rounded-xl border border-line p-3 ${s.enabled ? "" : "opacity-50"}`}>
-            <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-raised font-display text-accent">{s.logo || s.name[0]}</span><b className="flex-1">{s.name}</b><Badge tone="warn">{s.compat}</Badge></div>
+          <div key={s.id} className={`rounded-lg border border-line bg-bg p-4 ${s.enabled ? "" : "opacity-50"}`}>
+            <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-raised font-display font-semibold text-dim">{s.logo || s.name[0]}</span><b className="flex-1">{s.name}</b><Badge tone="warn">{s.compat}</Badge></div>
             <p className="my-2 text-xs text-dim">{s.description}</p>
             <div className="flex gap-1"><Btn disabled={!s.enabled} icon={<ExternalLink size={13} />} onClick={() => open(s.url)}>{t("Ouvrir la page")}</Btn>
               <IconBtn label={t("Modifier")} icon={<Pencil size={14} />} onClick={() => setSource(s)} />

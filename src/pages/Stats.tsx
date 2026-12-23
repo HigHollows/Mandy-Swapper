@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { date, duration, time } from "../lib/format";
 import { locale, t } from "../lib/i18n";
 import type { Session } from "../lib/types";
-import { Card, Empty, H2, Select, Title, useApp } from "../lib/ui";
+import { Card, Empty, H2, Meter, Select, Stat, Title, useApp } from "../lib/ui";
 
 type Grain = "day" | "week" | "month";
 
@@ -44,7 +44,7 @@ function Ranking({ title, rows }: { title: string; rows: [string, number][] }) {
       {rows.map(([name, s]) => (
         <div key={name} className="mb-2" title={`${name} : ${duration(s)}`}>
           <div className="flex justify-between text-xs"><span>{name}</span><span className="text-dim">{duration(s)}</span></div>
-          <div className="mt-1 h-2 rounded-r bg-raised"><div className="h-full rounded-r bg-accent" style={{ width: `${(s / max) * 100}%` }} /></div>
+          <Meter className="mt-1.5" value={(s / max) * 100} />
         </div>
       ))}
     </Card>
@@ -75,9 +75,9 @@ export default function Stats() {
         <Select value={days} onChange={setDays} options={[[0, t("Depuis toujours")], [7, t("7 jours")], [30, t("30 jours")], [365, t("1 an")]]} />
       </>}>{t("Statistiques")}</Title>
       {state.sessions.length === 0 && <Empty>{t("Aucune session enregistrée. Lancez le jeu : le temps est compté dès que le moteur tourne, même lancé hors de Mandy Swapper (application ouverte).")}</Empty>}
-      <div className="grid grid-cols-4 gap-3">{tiles.map(([k, v]) => <div key={k} className="rounded-xl border border-line bg-panel p-3"><div className="font-display text-xl">{v}</div><div className="text-xs text-dim">{t(k)}</div></div>)}</div>
+      <div className="grid grid-cols-4 gap-px overflow-hidden rounded-xl border border-line bg-line">{tiles.map(([k, v]) => <Stat key={k} label={t(k)} value={v} />)}</div>
       <Card>
-        <div className="flex justify-between"><H2>{t("Heures jouées")}</H2><Select value={grain} onChange={setGrain} options={[["day", t("Par jour")], ["week", t("Par semaine")], ["month", t("Par mois")]]} className="!py-1" /></div>
+        <div className="flex justify-between"><H2>{t("Heures jouées")}</H2><Select value={grain} onChange={setGrain} options={[["day", t("Par jour")], ["week", t("Par semaine")], ["month", t("Par mois")]]} className="!h-8" /></div>
         <div className="h-60">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} barCategoryGap={2}>
@@ -85,7 +85,7 @@ export default function Stats() {
               <XAxis dataKey="label" tick={{ fill: "var(--dim)", fontSize: 11 }} axisLine={{ stroke: "var(--line)" }} tickLine={false} minTickGap={12} />
               <YAxis tick={{ fill: "var(--dim)", fontSize: 11 }} axisLine={false} tickLine={false} width={34} unit=" h" />
               <Tooltip cursor={{ fill: "var(--raised)" }} contentStyle={{ background: "var(--raised)", border: "1px solid var(--line)", borderRadius: 8 }} labelStyle={{ color: "var(--dim)" }} itemStyle={{ color: "var(--ink)" }} formatter={(_, __, p) => [duration((p.payload as { seconds: number }).seconds), t("Temps")]} />
-              <Bar dataKey="hours" fill="var(--accent)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+              <Bar dataKey="hours" fill="var(--accent2)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -96,11 +96,11 @@ export default function Stats() {
       </div>
       <Card>
         <H2>{t("Historique des sessions")}</H2>
-        <table className="w-full text-sm">
-          <thead className="text-left text-xs text-dim"><tr>{["Date", "Début", "Fin", "Durée", "Build", "Profil", "Lancement"].map((h) => <th key={h} className="py-1">{t(h)}</th>)}</tr></thead>
+        <table className="table text-[13px]">
+          <thead><tr>{["Date", "Début", "Fin", "Durée", "Build", "Profil", "Lancement"].map((h) => <th key={h}>{t(h)}</th>)}</tr></thead>
           <tbody>{list.slice(0, 200).map((s) => (
-            <tr key={s.id} className="border-t border-line/60"><td className="py-1.5">{date(s.start)}</td><td>{time(s.start)}</td><td>{s.end ? time(s.end) : t("en cours")}</td><td>{duration(s.duration)}</td><td>{s.build_name}</td><td>{s.profile_name || "—"}</td>
-              <td>{s.mode === "launcher" ? "Mandy Swapper" : t("externe")}{s.status === "recovered" && <span className="text-amber-300"> · {t("récupérée")}</span>}</td></tr>
+            <tr key={s.id}><td>{date(s.start)}</td><td>{time(s.start)}</td><td>{s.end ? time(s.end) : t("en cours")}</td><td>{duration(s.duration)}</td><td>{s.build_name}</td><td>{s.profile_name || "—"}</td>
+              <td>{s.mode === "launcher" ? "Mandy Swapper" : t("externe")}{s.status === "recovered" && <span className="text-warn"> · {t("récupérée")}</span>}</td></tr>
           ))}</tbody>
         </table>
       </Card>

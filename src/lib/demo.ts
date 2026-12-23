@@ -19,8 +19,8 @@ export async function install() {
     sessions: Array.from({ length: 24 }, (_, i) => ({ id: i, build_id: (i % 3 ? 1 : 2), build_name: i % 3 ? "Build démo A" : "Build démo B", profile_name: i % 2 ? "Graphics" : "", start: now - i * 100_000, end: now - i * 100_000 + 3600, duration: 1800 + ((i * 977) % 7200), mode: i % 4 ? "launcher" : "external", status: "closed" })),
     downloads: [], sources: [{ id: 1, name: "Source démo", url: "https://example.com", logo: "", description: "Exemple", kind: "site", enabled: true, compat: "non vérifiée", access: "navigateur" }],
     categories: ["Divers", "Gameplay", "Graphismes", "Sons"], history: [{ ts: now - 500, kind: "x", message: "Événement de démonstration" }],
-    settings: { onboarded: "1" }, notices: ["DONNÉES DE DÉMONSTRATION — aucune donnée réelle"], data_dir: "D:\\Demo",
+    settings: { onboarded: "1", banner_image: localStorage.getItem("demoBanner") ?? "" }, notices: ["DONNÉES DE DÉMONSTRATION — aucune donnée réelle"], data_dir: "D:\\Demo",
   };
-  backend.invoke = async <T,>(cmd: string) => (cmd === "state" ? structuredClone(state) : cmd === "diagnose" ? [{ label: "Exemple", status: "ok", detail: "démo" }] : cmd === "temp_files" ? [] : undefined) as T;
+  backend.invoke = async <T,>(cmd: string, args?: unknown) => (cmd === "state" ? structuredClone(state) : cmd === "read_image" ? (args as { path: string }).path : cmd === "diagnose" ? [{ label: "Exemple", status: "ok", detail: "démo" }] : cmd === "temp_files" ? [] : undefined) as T;
   backend.listen = async () => () => {};
 }

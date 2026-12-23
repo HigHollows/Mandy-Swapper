@@ -147,6 +147,8 @@ const en: Record<string, string> = {
   "Fichiers de configuration (un par ligne)": "Config files (one per line)",
   "Emplacements de sauvegarde (un par ligne)": "Save locations (one per line)",
   "Image": "Image",
+  "Choisissez l'image de GTA VI à afficher ici.": "Choose the GTA VI image to show here.",
+  "Profil actif": "Active profile",
   "Lien direct https:// vers un fichier de mod": "Direct https:// link to a mod file",
   "SHA-256 attendu (facultatif)": "Expected SHA-256 (optional)",
   "Télécharger": "Download",

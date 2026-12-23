@@ -6,7 +6,7 @@ import Updates from "../lib/Updates";
 import { Btn, Card, H2, ImagePick, Select, Title, useApp } from "../lib/ui";
 
 const Row = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
-  <div className="flex items-center justify-between gap-4 border-t border-line py-2.5 first:border-0"><div><div>{label}</div>{hint && <div className="selectable break-all text-xs text-dim">{hint}</div>}</div><div className="flex shrink-0 items-center gap-2">{children}</div></div>
+  <div className="flex items-center justify-between gap-4 border-t border-line py-3 first:border-0"><div><div>{label}</div>{hint && <div className="selectable break-all text-xs text-dim">{hint}</div>}</div><div className="flex shrink-0 items-center gap-2">{children}</div></div>
 );
 
 export default function Settings() {
@@ -23,11 +23,11 @@ export default function Settings() {
   );
   const toggle = (label: string, key: string, def: boolean, hint?: string) => {
     const on = s[key] === undefined ? def : s[key] === "1";
-    return <Row label={t(label)} hint={hint && t(hint)}><input type="checkbox" className="h-4 w-4" checked={on} onChange={() => set(key, on ? "0" : "1")} aria-label={t(label)} /></Row>;
+    return <Row label={t(label)} hint={hint && t(hint)}><input type="checkbox" checked={on} onChange={() => set(key, on ? "0" : "1")} aria-label={t(label)} /></Row>;
   };
   const roots: string[] = JSON.parse(s.scan_roots || "[]");
   return (
-    <div className="space-y-4">
+    <div className="max-w-3xl space-y-4">
       <Title>{t("Paramètres")}</Title>
       <Card><H2>{t("Apparence et langue")}</H2>
         <Row label={t("Thème")}><Select value={s.theme || "mandy"} onChange={(v) => set("theme", v)} options={[["mandy", "Mandy"], ["lagune", "Lagune"], ["graphite", "Graphite"]]} /></Row>
@@ -46,7 +46,7 @@ export default function Settings() {
         {toggle("Sauvegarder avant mods et profils", "backup_before_mod", true)}
         <Row label={t("Sauvegarde automatique")}><Select value={s.auto_save_hours || "0"} onChange={(v) => set("auto_save_hours", v)} options={[["0", t("Désactivée")], ["6", t("Toutes les 6 h")], ["24", t("Chaque jour")], ["168", t("Chaque semaine")]]} /></Row>
         <Row label={t("Démarrer avec Windows")} hint={t("Nécessaire pour compter les parties lancées hors de l'application.")}>
-          <input type="checkbox" className="h-4 w-4" checked={auto} onChange={async () => { try { await (auto ? disable() : enable()); setAuto(!auto); } catch (e) { toast(String(e), "error"); } }} aria-label={t("Démarrer avec Windows")} />
+          <input type="checkbox" checked={auto} onChange={async () => { try { await (auto ? disable() : enable()); setAuto(!auto); } catch (e) { toast(String(e), "error"); } }} aria-label={t("Démarrer avec Windows")} />
         </Row>
       </Card>
       <Card><H2>{t("Mises à jour")}</H2>

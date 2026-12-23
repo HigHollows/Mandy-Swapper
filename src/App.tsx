@@ -15,6 +15,7 @@ import Tools from "./pages/Tools";
 import Settings from "./pages/Settings";
 import Onboarding from "./pages/Onboarding";
 import BuildSheet from "./pages/BuildSheet";
+import logo from "./assets/logo.png";
 
 const PAGES = [
   ["library", "Bibliothèque", LayoutGrid, Library], ["preparation", "Préparation", ClipboardCheck, Preparation],
@@ -139,30 +140,30 @@ export default function App() {
   return (
     <AppCtx.Provider value={{ state, ...api }}>
       <div className="flex h-full">
-        <nav className="flex w-56 shrink-0 flex-col border-r border-line bg-panel px-3 py-4">
-          <div className="mb-5 flex items-center gap-3 px-2">
-            <svg width="34" height="34" viewBox="0 0 1024 1024" aria-hidden><rect width="1024" height="1024" rx="230" fill="var(--raised)" /><path d="M280 720V320l232 240 232-240v400" fill="none" stroke="var(--accent)" strokeWidth="100" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            <div className="font-display leading-tight"><div className="text-base font-bold tracking-wider">MANDY</div><div className="text-xs tracking-[0.35em] text-accent">SWAPPER</div></div>
+        <nav className="flex w-60 shrink-0 flex-col border-r border-line bg-side px-3 py-5">
+          <div className="mb-6 flex flex-col items-center">
+            <img src={logo} alt="Mandy" className="w-40" />
+            <div className="-mt-0.5 text-[10px] font-medium tracking-[0.55em] text-dim">SWAPPER</div>
           </div>
-          <button onClick={() => setSearch("")} className="mb-3 flex items-center gap-2 rounded-lg border border-line bg-bg px-3 py-1.5 text-left text-dim hover:border-accent/50">
+          <button onClick={() => setSearch("")} className="mb-4 flex h-9 items-center gap-2 rounded-lg border border-line bg-bg px-3 text-left text-[13px] text-dim transition-colors hover:border-dim/50 hover:text-ink">
             <Search size={14} /><span className="flex-1">{t("Rechercher")}</span><kbd className="text-[10px]">Ctrl K</kbd>
           </button>
           {PAGES.map(([id, label, Icon], i) => (
             <button key={id} onClick={() => setPage(id)} title={`${t(label)} (Ctrl ${i + 1})`} aria-current={page === id}
-              className={`relative mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2 transition ${page === id ? "bg-raised text-ink" : "text-dim hover:bg-raised/60 hover:text-ink"}`}>
-              {page === id && <span className="absolute left-0 h-5 w-1 rounded-r bg-accent" />}
-              <Icon size={17} className={page === id ? "text-accent" : ""} />
+              className={`relative mb-0.5 flex h-10 items-center gap-3 rounded-lg px-3 transition-colors ${page === id ? "bg-raised text-ink" : "text-dim hover:bg-panel hover:text-ink"}`}>
+              {page === id && <span className="absolute -left-3 h-5 w-0.5 rounded-r bg-accent" />}
+              <Icon size={17} strokeWidth={1.75} className={page === id ? "text-accent" : ""} />
               <span className="flex-1 text-left">{t(label)}</span>
-              {!!badges[id] && <span className="rounded-full bg-accent px-1.5 text-[11px] font-bold text-[#120d1a]">{badges[id]}</span>}
+              {!!badges[id] && <span className="rounded-md border border-line bg-bg px-1.5 text-[11px] text-ink">{badges[id]}</span>}
             </button>
           ))}
-          <div className="mt-auto flex items-center gap-2 px-2 text-xs text-dim">
-            <Activity size={14} className={state.running.length ? "text-emerald-400" : ""} />
+          <div className="mt-auto flex items-center gap-2 border-t border-line px-2 pt-4 text-xs text-dim">
+            <Activity size={14} className={state.running.length ? "text-ok" : ""} />
             {state.running.length ? `${t("En jeu")} : ${state.builds.filter((b) => state.running.includes(b.id)).map((b) => b.name).join(", ")}` : t("Aucun jeu en cours")}
           </div>
         </nav>
-        <main className="min-w-0 flex-1 overflow-auto p-6">
-          {state.notices.map((n) => <p key={n} className="mb-3 rounded-lg border border-amber-400/30 p-2 text-amber-200">{n}</p>)}
+        <main className="min-w-0 flex-1 overflow-auto px-8 py-7">
+          {state.notices.map((n) => <p key={n} className="mb-4 rounded-lg border border-line border-l-2 border-l-warn bg-panel px-3 py-2 text-[13px]">{n}</p>)}
           <div key={page} className="rise mx-auto max-w-6xl"><Page /></div>
         </main>
       </div>
@@ -177,7 +178,7 @@ export default function App() {
         </>}>{ask.body}</Modal>
       )}
       <div className="fixed bottom-4 right-4 z-50 flex w-96 flex-col gap-2" role="status">
-        {toasts.map((x) => <div key={x.id} className={`rise selectable rounded-xl border bg-raised px-4 py-3 shadow-xl ${x.kind === "error" ? "border-red-400/50" : "border-emerald-400/40"}`}>{x.message}</div>)}
+        {toasts.map((x) => <div key={x.id} className={`rise selectable rounded-xl border bg-raised px-4 py-3 shadow-xl ${x.kind === "error" ? "border-danger/60" : "border-line"}`}>{x.message}</div>)}
       </div>
     </AppCtx.Provider>
   );

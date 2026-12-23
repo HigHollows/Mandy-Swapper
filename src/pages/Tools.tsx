@@ -1,9 +1,10 @@
+import { File, Folder } from "lucide-react";
 import { useState } from "react";
 import { call, pickFolder, pickSave } from "../lib/api";
 import { bytes, dateTime } from "../lib/format";
 import { t } from "../lib/i18n";
 import type { FileRef } from "../lib/types";
-import { Btn, Card, Empty, H2, Select, Title, useApp } from "../lib/ui";
+import { Btn, Card, Empty, H2, Meter, Select, Title, useApp } from "../lib/ui";
 
 const TABS = ["Stockage", "Comparateur", "Journaux", "Configurations", "Nettoyage", "Historique"] as const;
 type Entry = { name: string; size: number; is_dir: boolean };
@@ -20,7 +21,7 @@ export default function Tools() {
         {build && <Select value={buildId} onChange={setBuild} options={state.builds.map((x) => [x.id, x.name])} />}
         <Btn onClick={async () => { const path = await pickSave("rapport-mandy.md", "md"); if (path) await run(() => call("export_report", { path }), t("Rapport exporté")); }}>{t("Exporter un rapport")}</Btn>
       </>}>{t("Outils")}</Title>
-      <div className="mb-4 flex gap-1 border-b border-line">{TABS.map((x) => <button key={x} onClick={() => setTab(x)} className={`px-3 py-2 ${tab === x ? "border-b-2 border-accent" : "text-dim hover:text-ink"}`}>{t(x)}</button>)}</div>
+      <div className="mb-5 flex gap-1 border-b border-line">{TABS.map((x) => <button key={x} onClick={() => setTab(x)} className={`-mb-px border-b-2 px-3 py-2 text-[13px] transition-colors ${tab === x ? "border-accent text-ink" : "border-transparent text-dim hover:text-ink"}`}>{t(x)}</button>)}</div>
       {tab === "Comparateur" ? <Compare /> : tab === "Nettoyage" ? <Cleanup /> : tab === "Historique" ? (
         <Card><ul>{state.history.map((h, i) => <li key={i} className="flex justify-between gap-3 border-b border-line/50 py-1"><span className="selectable break-all">{h.message}</span><span className="shrink-0 text-xs text-dim">{dateTime(h.ts)}</span></li>)}</ul></Card>
       ) : !build ? <Empty>{t("Ajoutez d'abord une installation.")}</Empty>
@@ -42,11 +43,11 @@ function Storage({ dirs }: { dirs: string[] }) {
   const total = data?.top.reduce((a, e) => a + e.size, 0) ?? 0;
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">{dirs.map((d) => <Btn key={d} variant={d === dir ? "ghost" : "plain"} onClick={() => analyse(d)}>{d}</Btn>)}
+      <div className="flex flex-wrap gap-2">{dirs.map((d) => <Btn key={d} className="max-w-full !shrink overflow-hidden" title={d} variant={d === dir ? "ghost" : "plain"} onClick={() => analyse(d)}>{d}</Btn>)}
         <Btn onClick={() => run(() => call("open_folder", { path: dir }))}>{t("Ouvrir dans l'Explorateur")}</Btn>
         <Btn variant="primary" onClick={() => analyse(dir)}>{t("Analyser")}</Btn></div>
       {data && <>
-        <Card><H2>{t("Répartition")} — {bytes(total)}</H2>{data.top.slice(0, 30).map((e) => <div key={e.name} className="mb-1.5"><div className="flex justify-between text-xs"><span>{e.is_dir ? "📁 " : ""}{e.name}</span><span className="text-dim">{bytes(e.size)}</span></div><div className="h-1.5 rounded bg-raised"><div className="h-full rounded bg-accent" style={{ width: `${total ? (e.size / total) * 100 : 0}%` }} /></div></div>)}</Card>
+        <Card><H2>{t("Répartition")} — {bytes(total)}</H2>{data.top.slice(0, 30).map((e) => <div key={e.name} className="mb-1.5"><div className="flex justify-between text-xs"><span className="flex items-center gap-1.5">{e.is_dir ? <Folder size={12} className="text-dim" /> : <File size={12} className="text-dim" />}{e.name}</span><span className="text-dim">{bytes(e.size)}</span></div><Meter className="mt-1" value={total ? (e.size / total) * 100 : 0} /></div>)}</Card>
         <Card><H2>{t("Fichiers les plus volumineux")}</H2><ul className="selectable text-xs">{data.big.map((f) => <li key={f.path} className="flex justify-between gap-3 border-b border-line/50 py-1"><span className="break-all">{f.path}</span><span className="shrink-0">{bytes(f.size)}</span></li>)}</ul></Card>
       </>}
     </div>
@@ -88,7 +89,7 @@ function Logs({ buildId }: { buildId: number }) {
       <Btn variant="primary" onClick={async () => setFiles((await run(() => call<FileRef[]>("logs", { buildId }))) ?? null)}>{t("Rechercher les journaux")}</Btn>
       {files && <Card><ul>{files.slice(0, 40).map((f) => <li key={f.path}><button className="flex w-full justify-between gap-3 rounded px-2 py-1 text-left text-xs hover:bg-raised" onClick={async () => { const v = await run(() => call<{ problems: string[]; tail: string[] }>("read_log", { buildId, path: f.path })); if (v) setView({ path: f.path, ...v }); }}><span className="break-all">{f.path}</span><span className="shrink-0 text-dim">{bytes(f.size)} · {dateTime(f.mtime)}</span></button></li>)}</ul>{!files.length && <p className="text-dim">{t("Aucun journal.")}</p>}</Card>}
       {view && <Card><H2>{view.problems.length} {t("ligne(s) signalant un problème")}</H2>
-        <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-[11px] text-amber-200">{view.problems.join("\n") || "—"}</pre>
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-[11px] text-warn">{view.problems.join("\n") || "—"}</pre>
         <H2>{t("Fin du journal")}</H2><pre className="max-h-80 overflow-auto whitespace-pre-wrap text-[11px] text-dim">{view.tail.join("\n")}</pre></Card>}
     </div>
   );
