@@ -520,3 +520,12 @@ fn session_de_mesures_enregistree_reprise_et_exportee() {
     perf::remove(&conn, id).unwrap();
     assert!(perf::list(&conn).unwrap().is_empty());
 }
+
+#[test]
+fn lecture_d_une_vraie_sortie_presentmon_2_6_1() {
+    use mandy_core::modules::telemetry::{parse_header, parse_line};
+    // En-tête et ligne relevés avec PresentMon 2.6.1 ; le nom du programme est remplacé.
+    let c = parse_header("Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,AllowsTearing,PresentMode,TimeInMs,MsBetweenSimulationStart,MsBetweenPresents,MsBetweenDisplayChange,MsInPresentAPI,MsRenderPresentLatency,MsUntilDisplayed,CPUStartTimeInMs,MsBetweenAppStart,MsCPUBusy,MsCPUWait,MsGPULatency,MsGPUTime,MsGPUBusy,MsGPUWait,MsAnimationError,AnimationTime,MsFlipDelay,MsAllInputToPhotonLatency,MsClickToPhotonLatency").unwrap();
+    let f = parse_line(&c, "jeu.exe,1,0x20F067C3DC0,DXGI,0,0,0,Composed: Flip,11.7621,NA,5.26110000000000,5.57220000000000,0.05350000000000,0.20260000000000,10.6243,6.5769,5.2387,5.1852,0.0535,5.2446,0.1432,0.0848,0.0584,-0.8192,6.5769,NA,NA,NA").unwrap();
+    assert!((f.ms - 5.2611).abs() < 0.001 && (f.latency.unwrap() - 10.6243).abs() < 0.001);
+}
