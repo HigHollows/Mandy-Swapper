@@ -52,6 +52,7 @@ fn state(app: State<App>) -> R<Value> {
                 settings.insert((*k).into(), v.into());
             }
         }
+        mods::sync(c)?;
         let list = builds::list(c)?;
         let procs = process::Watcher::default().list();
         let running: Vec<i64> = list.iter().filter(|b| procs.iter().any(|p| process::same_path(&p.exe, &b.engine_exe))).map(|b| b.id).collect();

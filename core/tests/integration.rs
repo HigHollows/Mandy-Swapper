@@ -426,3 +426,45 @@ fn actions_groupees_historique_export_et_import_de_liste() {
     mods::uninstall_many(&e.ctx, &conn, &[extra, off], false).unwrap();
     assert!(mods::get(&conn, extra).is_err() && mods::get(&conn, off).is_err() && !rt.join("plugins/extra.asi").exists());
 }
+
+#[test]
+fn desactivation_faite_hors_de_mandy_est_reconnue() {
+    let e = env();
+    let rt = e.root.join("dossier-vodka");
+    put(&rt.join("mods/Outil.asi"), "code");
+    put(&rt.join("mods/Outil.ini"), "reglage");
+    let b = setup(&e).into_iter().find(|b| b.name == "VODKA").unwrap();
+    let conn = e.ctx.db().unwrap();
+    let get = |n: &str| mods::list(&conn, Some(b.id)).unwrap().into_iter().find(|m| m.name == n).unwrap();
+    assert!(get("Outil").enabled);
+    let rt = Path::new(&b.runtime_dir);
+
+    // Le lanceur renomme un fichier et déplace un plugin : Mandy le voit sans rien toucher.
+    fs::rename(rt.join("mods/Outil.asi"), rt.join("mods/Outil.asi.disabled")).unwrap();
+    fs::rename(rt.join("plugins/extra.asi"), rt.join("plugins/.disabled/extra.asi")).unwrap();
+    assert_eq!(mods::sync(&conn).unwrap(), 2);
+    assert!(!get("Outil").enabled && !get("extra").enabled);
+    assert_eq!(mods::sync(&conn).unwrap(), 0);
+    let count = mods::list(&conn, Some(b.id)).unwrap().len();
+    assert_eq!(mods::discover(&conn, b.id).unwrap(), 0);
+    assert_eq!(mods::list(&conn, Some(b.id)).unwrap().len(), count);
+
+    // Réactivation depuis Mandy : le fichier reprend son nom.
+    let id = get("Outil").id;
+    mods::set_enabled(&e.ctx, &conn, &[(id, true)], false).unwrap();
+    assert!(rt.join("mods/Outil.asi").is_file() && !rt.join("mods/Outil.asi.disabled").exists());
+
+    // Réactivation hors de Mandy : reconnue aussi.
+    fs::rename(rt.join("plugins/.disabled/extra.asi"), rt.join("plugins/extra.asi")).unwrap();
+    assert_eq!(mods::sync(&conn).unwrap(), 1);
+    assert!(get("extra").enabled);
+
+    // Un mod déjà désactivé au moment de la détection ne fait qu'une seule entrée.
+    conn.execute("DELETE FROM mods WHERE id=?1", [id]).unwrap();
+    fs::rename(rt.join("mods/Outil.asi"), rt.join("mods/Outil.asi.disabled")).unwrap();
+    assert_eq!(mods::discover(&conn, b.id).unwrap(), 1);
+    let m = get("Outil");
+    assert!(!m.enabled && m.files.len() == 2);
+    mods::uninstall(&e.ctx, &conn, m.id, false).unwrap();
+    assert!(!rt.join("mods/Outil.asi.disabled").exists() && !rt.join("mods/Outil.ini").exists());
+}

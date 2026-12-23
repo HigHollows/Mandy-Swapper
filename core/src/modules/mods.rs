@@ -137,8 +137,21 @@ pub fn discover(conn: &Connection, build_id: i64) -> Result<usize> {
         })
         .collect();
     let mut groups: BTreeMap<String, Vec<(String, Option<PathBuf>)>> = BTreeMap::new();
-    for (key, rel) in group_loose(&entries) {
-        groups.entry(key).or_default().push((rel, None));
+    let present: BTreeSet<String> = entries.iter().map(|r| r.to_lowercase()).collect();
+    let mut parked = BTreeMap::new();
+    let logical: Vec<String> = entries
+        .into_iter()
+        .map(|rel| match rel.strip_suffix(".disabled") {
+            Some(name) if !present.contains(&name.to_lowercase()) => {
+                parked.insert(name.to_string(), mr.join(&rel));
+                name.to_string()
+            }
+            _ => rel,
+        })
+        .collect();
+    for (key, rel) in group_loose(&logical) {
+        let off = parked.get(&rel).cloned();
+        groups.entry(key).or_default().push((rel, off));
     }
     found.extend(groups.into_iter().map(|(k, v)| (k, "Divers", mr.clone(), v)));
 
@@ -149,7 +162,8 @@ pub fn discover(conn: &Connection, build_id: i64) -> Result<usize> {
             continue;
         }
         let core = files.iter().all(|(rel, _)| bundled.contains(&rel.to_lowercase()));
-        let enabled = files.iter().all(|(_, parked)| parked.is_none());
+        let code = files.iter().filter(|(rel, _)| is_code(rel)).collect::<Vec<_>>();
+        let enabled = if code.is_empty() { files.iter().any(|(_, p)| p.is_none()) } else { code.iter().any(|(_, p)| p.is_none()) };
         let tx = conn.unchecked_transaction()?;
         tx.execute(
             "INSERT INTO mods(build_id,name,category,source,installed_at,enabled,managed,core) VALUES(?1,?2,?3,'Détecté sur le disque',?4,?5,0,?6)",
@@ -197,6 +211,63 @@ pub fn group_loose(rels: &[String]) -> Vec<(String, String)> {
             (key, rel.clone())
         })
         .collect()
+}
+
+// ───────────── État réel sur le disque ─────────────
+
+fn is_code(rel: &str) -> bool {
+    matches!(ext(rel).as_str(), "asi" | "dll" | "luau")
+}
+
+/// Où un lanceur range un fichier qu'il désactive : `X.disabled`, ou `.disabled/X`.
+fn disabled_copy(target: &Path) -> Option<PathBuf> {
+    let name = target.file_name()?.to_string_lossy();
+    [target.with_file_name(format!("{name}.disabled")), target.parent()?.join(".disabled").join(&*name)].into_iter().find(|p| p.is_file())
+}
+
+/// Aligne la base sur ce qui a été activé ou désactivé en dehors de Mandy Swapper.
+/// Aucun fichier n'est touché. Retourne le nombre de mods dont l'état a changé.
+pub fn sync(conn: &Connection) -> Result<usize> {
+    let mut changed = 0;
+    for m in list(conn, None)? {
+        // Pour chaque fichier : (chemin de la copie désactivée, présent à sa place).
+        let mut seen = vec![];
+        for f in &m.files {
+            let Ok(target) = f.target() else { continue };
+            let kept = f.parked.clone().filter(|p| Path::new(p).is_file());
+            let off = kept.or_else(|| (!target.is_file()).then(|| disabled_copy(&target)).flatten().map(|p| p.display().to_string()));
+            let on = off.is_none() && target.is_file();
+            seen.push((f, off, on));
+        }
+        let has_code = seen.iter().any(|s| is_code(&s.0.rel));
+        let deciding: Vec<_> = seen.iter().filter(|s| !has_code || is_code(&s.0.rel)).collect();
+        if deciding.is_empty() {
+            continue;
+        }
+        let enabled = if deciding.iter().all(|s| s.1.is_some()) {
+            false
+        } else if deciding.iter().all(|s| s.2) {
+            true
+        } else {
+            continue;
+        };
+        let stale = seen.iter().any(|(f, off, _)| f.parked != *off);
+        if enabled == m.enabled && !stale {
+            continue;
+        }
+        let tx = conn.unchecked_transaction()?;
+        for (f, off, _) in &seen {
+            tx.execute("UPDATE mod_files SET parked=?2 WHERE id=?1", params![f.id, off])?;
+        }
+        if enabled != m.enabled {
+            tx.execute("UPDATE mods SET enabled=?2 WHERE id=?1", params![m.id, enabled])?;
+            let what = if enabled { "Mod activé" } else { "Mod désactivé" };
+            db::log(&tx, if enabled { "mod_enabled" } else { "mod_disabled" }, &format!("{what} : {} (hors de Mandy Swapper)", m.name), Some(m.build_id))?;
+            changed += 1;
+        }
+        tx.commit()?;
+    }
+    Ok(changed)
 }
 
 // ───────────── Installation ─────────────
@@ -438,6 +509,10 @@ pub fn set_enabled(ctx: &Ctx, conn: &Connection, changes: &[(i64, bool)], dry: b
         for (n, f) in m.files.iter().enumerate() {
             let target = f.target()?;
             if enable {
+                // Fichier resté en place (réglages d'un mod désactivé par son lanceur).
+                if f.parked.is_none() && target.is_file() {
+                    continue;
+                }
                 let parked = f.parked.clone().map(PathBuf::from).with_context(|| format!("Copie rangée inconnue pour {}", f.rel))?;
                 if !parked.is_file() || fsx::hash_file(&parked)? != f.hash {
                     bail!("La copie désactivée de {} est absente ou modifiée.", f.rel);
@@ -523,7 +598,12 @@ pub fn uninstall(ctx: &Ctx, conn: &Connection, id: i64, dry: bool) -> Result<Rep
     let trash = ctx.data_dir.join("trash").join(format!("mod-{id}-{}", db::now()));
     for (n, f) in m.files.iter().enumerate() {
         let target = f.target()?;
-        let current = if m.enabled { Some(target.clone()) } else { f.parked.clone().map(PathBuf::from) };
+        // Un mod détecté désactivé peut avoir gardé des fichiers en place.
+        let current = match &f.parked {
+            Some(p) if !m.enabled => Some(PathBuf::from(p)),
+            None if !m.enabled && m.managed => None,
+            _ => Some(target.clone()),
+        };
         let Some(current) = current.filter(|p| p.is_file()) else {
             report.warnings.push(format!("Déjà absent : {}", target.display()));
             continue;
