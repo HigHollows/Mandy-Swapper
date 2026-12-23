@@ -11,7 +11,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Options du lanceur modifiables depuis Mandy.
-const LAUNCH_KEYS: &[&str] = &["resolution", "prepareMode", "vsync", "allowTearing", "asyncCompute", "ultrawide", "skipIntro", "lazyPipelines"];
+const LAUNCH_KEYS: &[&str] = &["console", "resolution", "prepareMode", "vsync", "allowTearing", "asyncCompute", "ultrawide", "skipIntro", "lazyPipelines"];
 
 #[derive(Debug, Serialize)]
 pub struct Setting {
@@ -148,7 +148,12 @@ pub fn prepare(appdata: &Path, engine: &str, mode: &str) -> Result<Prepare> {
     if let Some(r) = cfg["launch"]["resolution"].as_str().filter(|r| r.contains('x')) {
         env.insert("LARP_RESOLUTION".into(), r.into());
     }
-    Ok(Prepare { exe: engine.into(), args: vec!["prepare-shaders".into(), game, "--prepare-mode".into(), mode.into()], env })
+    let mut args = vec!["prepare-shaders".into(), game, "--prepare-mode".into(), mode.into()];
+    // Sans le profil console, une Series S préparerait d'autres pipelines qu'en jeu.
+    if let Some(c) = cfg["launch"]["console"].as_str().filter(|c| ["series-s", "series-x"].contains(c)) {
+        args.extend(["--console".to_string(), c.to_string()]);
+    }
+    Ok(Prepare { exe: engine.into(), args, env })
 }
 
 #[cfg(test)]

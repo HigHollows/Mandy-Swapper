@@ -77,7 +77,7 @@ export const Select = <T extends string | number>({ value, onChange, options, cl
   </select>
 );
 
-export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+export function Modal({ title, onClose, children, footer, wide, xl }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; xl?: boolean }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
@@ -85,12 +85,12 @@ export function Modal({ title, onClose, children, footer, wide }: { title: strin
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#08080b]/75 p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-label={title} className={`rise flex max-h-full w-full flex-col rounded-xl border border-line bg-panel shadow-2xl ${wide ? "max-w-4xl" : "max-w-xl"}`}>
+      <div role="dialog" aria-label={title} className={`rise flex max-h-full w-full flex-col rounded-xl border border-line bg-panel shadow-2xl ${xl ? "h-full max-w-7xl" : wide ? "max-w-4xl" : "max-w-xl"}`}>
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <h2 className="truncate font-display text-base font-semibold">{title}</h2>
           <IconBtn label={t("Fermer")} icon={<X size={18} />} onClick={onClose} />
         </div>
-        <div className="overflow-auto p-5">{children}</div>
+        <div className="min-h-0 flex-1 overflow-auto p-5">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
       </div>
     </div>
