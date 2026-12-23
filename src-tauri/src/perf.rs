@@ -175,10 +175,11 @@ pub fn start(app: AppHandle, perf_state: Perf, ctx: Ctx) {
                 (s.manual, s.watching_until.is_some_and(|t| t > Instant::now()))
             };
             let overlay = app.get_webview_window("overlay").is_some_and(|w| w.is_visible().unwrap_or(false));
-            let target = manual.map(|m| (m.0, "benchmark")).or_else(|| game_build.filter(|_| auto).map(|b| (b, "game")));
             let pid = manual.map(|m| m.0).or(game_build).and_then(|id| builds::get(&conn, id).ok()).and_then(|b| {
                 watcher.list().into_iter().find(|p| process::same_path(&p.exe, &b.engine_exe)).map(|p| p.pid)
             });
+            // La partie reste « ouverte » quelques secondes après la fermeture du jeu : sans processus, on n'enregistre rien.
+            let target = manual.map(|m| (m.0, "benchmark")).or_else(|| game_build.filter(|_| auto && pid.is_some()).map(|b| (b, "game")));
 
             // La build, le processus ou la demande a changé : la session précédente est close.
             if let Some((id, build, seen)) = session {
@@ -195,8 +196,13 @@ pub fn start(app: AppHandle, perf_state: Perf, ctx: Ctx) {
                 pm = None;
                 window.clear();
                 let mut s = perf_state.0.lock().unwrap();
+                let stale = s.latest.is_some();
                 (s.latest, s.recording) = (None, None);
                 drop(s);
+                // Un overlay masqué ne doit pas réafficher de vieux chiffres à sa réouverture.
+                if stale {
+                    let _ = app.emit("perf", json!({ "sample": null, "recording": null, "frames_status": "", "edit": false }));
+                }
                 std::thread::sleep(Duration::from_secs(1));
                 continue;
             }
@@ -209,7 +215,8 @@ pub fn start(app: AppHandle, perf_state: Perf, ctx: Ctx) {
                 None => {
                     pm = None;
                     window.clear();
-                    status = "Aucun jeu en cours.".into();
+                    let configured = db::setting(&conn, "presentmon_path").ok().flatten().is_some_and(|p| !p.is_empty());
+                    status = if configured { "Aucun jeu en cours." } else { "PresentMon n'est pas configuré : FPS indisponibles." }.into();
                 }
                 Some(pid) => {
                     if pm.as_ref().is_some_and(|c| c.pid != pid) {
