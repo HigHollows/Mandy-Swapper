@@ -1,6 +1,7 @@
 # Changelog
 
 ## Non publié
+- Page Mods refaite : filtres, tri, actions groupées, panneau de détails, logos tirés des fichiers des mods, export et import de liste.
 - Graphismes par launcher : préréglages, profil console, et préchargement des shaders avant de jouer.
 - Refonte de l'interface : palette graphite, logo Mandy, tableau de bord et cartes revus.
 - Les cartes des builds affichent l'icône du launcher, lue dans son exécutable.

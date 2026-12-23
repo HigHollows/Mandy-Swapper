@@ -2,7 +2,7 @@
 //! l'interface n'a aucun accès direct au système de fichiers ni au shell.
 use base64::Engine;
 use mandy_core::fsx::{self, Report};
-use mandy_core::{archive, builds, db, diagnostics, downloads, gfx, mods, playtime, process, profiles, saves, scanner, snapshots, tools, Ctx};
+use mandy_core::{archive, builds, db, diagnostics, downloads, gfx, modlogo, mods, playtime, process, profiles, saves, scanner, snapshots, tools, Ctx};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -393,6 +393,51 @@ fn mod_update(app: State<App>, item: mods::Mod) -> R<()> {
 #[tauri::command(async)]
 fn mod_discover(app: State<App>, build_id: i64) -> R<usize> {
     with(&app, |_, c| mods::discover(c, build_id))
+}
+
+#[tauri::command(async)]
+fn mods_set_enabled(app: State<App>, ids: Vec<i64>, enabled: bool, dry: bool) -> R<Report> {
+    with(&app, |ctx, c| {
+        let changes: Vec<(i64, bool)> = ids.iter().map(|id| (*id, enabled)).collect();
+        mods::set_enabled(ctx, c, &changes, dry)
+    })
+}
+
+#[tauri::command(async)]
+fn mods_uninstall(app: State<App>, ids: Vec<i64>, dry: bool) -> R<Report> {
+    with(&app, |ctx, c| mods::uninstall_many(ctx, c, &ids, dry))
+}
+
+#[tauri::command(async)]
+fn mod_logo(app: State<App>, id: i64) -> R<Option<Value>> {
+    with(&app, |_, c| {
+        Ok(modlogo::find(&mods::get(c, id)?).map(|l| {
+            json!({ "src": format!("data:{};base64,{}", l.mime, base64::engine::general_purpose::STANDARD.encode(l.bytes)), "from": l.from })
+        }))
+    })
+}
+
+#[tauri::command(async)]
+fn mod_history(app: State<App>, id: i64) -> R<Vec<(i64, String)>> {
+    with(&app, |_, c| mods::history(c, id))
+}
+
+#[tauri::command(async)]
+fn mod_list_export(app: State<App>, build_id: i64, path: String) -> R<()> {
+    if !path.to_lowercase().ends_with(".json") {
+        return Err("Le fichier exporté doit être un .json.".into());
+    }
+    with(&app, |_, c| Ok(std::fs::write(&path, mods::export_list(c, build_id)?)?))
+}
+
+#[tauri::command(async)]
+fn mod_list_import(app: State<App>, build_id: i64, path: String, dry: bool) -> R<Report> {
+    with(&app, |ctx, c| {
+        if std::fs::metadata(&path)?.len() > 4 << 20 {
+            anyhow::bail!("Fichier trop volumineux.");
+        }
+        mods::import_list(ctx, c, build_id, &std::fs::read_to_string(&path)?, dry)
+    })
 }
 
 #[tauri::command(async)]
@@ -820,7 +865,7 @@ pub fn run() {
             snapshot_compare, snapshot_restore, snapshot_remove, download_add, download_resume, download_control, download_remove,
             source_save, source_remove, diagnose, logs, read_log, read_config, write_config, temp_files, clean, export_report,
             export_config, import_config, backup_database, read_image, check_update, install_update, gfx_get, gfx_save,
-            shaders_prepare, shaders_cancel
+            shaders_prepare, shaders_cancel, mods_set_enabled, mods_uninstall, mod_logo, mod_history, mod_list_export, mod_list_import
         ])
         .run(tauri::generate_context!())
         .expect("démarrage de Mandy Swapper impossible");

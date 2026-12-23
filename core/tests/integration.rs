@@ -380,3 +380,49 @@ fn graphismes_lecture_et_commande_de_preparation() {
     assert!(gfx::prepare(dir.path(), "C:\\p\\port.exe", "--pipelines").is_err());
     assert!(gfx::read(dir.path(), "C:\\autre.exe").is_err());
 }
+
+#[test]
+fn logo_de_mod_trouve_dans_le_dossier_ou_le_code() {
+    use mandy_core::modules::{modlogo, mods::{Mod, ModFile}};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_string_lossy().to_string();
+    std::fs::create_dir_all(dir.path().join("plugins/Demo")).unwrap();
+    std::fs::create_dir_all(dir.path().join("scripts/art")).unwrap();
+    std::fs::write(dir.path().join("plugins/Demo.asi"), b"x").unwrap();
+    std::fs::write(dir.path().join("plugins/Demo/banner.png"), b"png").unwrap();
+    std::fs::write(dir.path().join("scripts/s.luau"), "local a = load(\"art/logo.png\")\nlocal b = \"../../dehors/logo.png\"").unwrap();
+    std::fs::write(dir.path().join("scripts/art/logo.png"), b"png2").unwrap();
+    let one = |rel: &str| Mod { files: vec![ModFile { root: root.clone(), rel: rel.into(), ..Default::default() }], ..Default::default() };
+    assert_eq!(modlogo::find(&one("plugins/Demo.asi")).unwrap().bytes, b"png");
+    assert_eq!(modlogo::find(&one("scripts/s.luau")).unwrap().bytes, b"png2");
+    assert!(modlogo::find(&one("plugins/Rien.asi")).is_none());
+}
+
+#[test]
+fn actions_groupees_historique_export_et_import_de_liste() {
+    let e = env();
+    let b = setup(&e).remove(0);
+    let conn = e.ctx.db().unwrap();
+    let rt = Path::new(&b.runtime_dir);
+    let id = |n: &str| mods::list(&conn, Some(b.id)).unwrap().into_iter().find(|m| m.name == n).unwrap().id;
+    let (extra, off) = (id("extra"), id("off"));
+    let list = mods::export_list(&conn, b.id).unwrap();
+    assert!(list.contains("\"extra\"") && !list.contains("\"core\""));
+
+    mods::set_enabled(&e.ctx, &conn, &[(extra, false), (off, true)], false).unwrap();
+    assert_eq!(mods::history(&conn, extra).unwrap().len(), 1);
+
+    // La liste exportée remet les états d'origine ; un mod absent est seulement signalé.
+    let with_ghost = list.replacen("\"mods\": [", "\"mods\": [{\"name\":\"fantome\"},", 1);
+    let dry = mods::import_list(&e.ctx, &conn, b.id, &with_ghost, true).unwrap();
+    assert!(!dry.changes.is_empty() && dry.warnings.iter().any(|w| w.contains("fantome")));
+    assert!(rt.join("plugins/off.asi").is_file());
+    mods::import_list(&e.ctx, &conn, b.id, &with_ghost, false).unwrap();
+    assert!(rt.join("plugins/extra.asi").is_file() && rt.join("plugins/.disabled/off.asi").is_file());
+    assert!(mods::import_list(&e.ctx, &conn, b.id, "{}", false).is_err());
+
+    mods::uninstall_many(&e.ctx, &conn, &[extra, off], true).unwrap();
+    assert!(mods::get(&conn, extra).is_ok() && rt.join("plugins/extra.asi").is_file());
+    mods::uninstall_many(&e.ctx, &conn, &[extra, off], false).unwrap();
+    assert!(mods::get(&conn, extra).is_err() && mods::get(&conn, off).is_err() && !rt.join("plugins/extra.asi").exists());
+}

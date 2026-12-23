@@ -4,7 +4,7 @@ export type Build = {
   image: string; version: string; confidence: number; active_profile_id: number | null; game_version: string; profile_name: string;
   playtime: number; last_played: number | null; mods_total: number; mods_enabled: number; status: "ready" | "missing" | "no_game";
 };
-export type ModFile = { id: number; root: string; rel: string; hash: string; size: number };
+export type ModFile = { id: number; root: string; rel: string; hash: string; size: number; parked?: string | null };
 export type Mod = {
   id: number; build_id: number; name: string; description: string; author: string; version: string; category: string; image: string;
   source: string; url: string; installed_at: number; size: number; enabled: boolean; managed: boolean; core: boolean;

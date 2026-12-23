@@ -603,3 +603,107 @@ pub fn conflicts(conn: &Connection) -> Result<Vec<Conflict>> {
     }
     Ok(out)
 }
+
+// ───────────── Actions groupées, historique et liste exportable ─────────────
+
+/// Désinstalle plusieurs mods, chacun dans sa propre opération réversible.
+pub fn uninstall_many(ctx: &Ctx, conn: &Connection, ids: &[i64], dry: bool) -> Result<Report> {
+    let mut report = Report::new(dry);
+    // Les plus récents d'abord : ils peuvent recouvrir les plus anciens.
+    let mut ordered = ids.to_vec();
+    ordered.sort_by_key(|id| -id);
+    for (done, id) in ordered.iter().enumerate() {
+        let one = uninstall(ctx, conn, *id, dry).with_context(|| format!("{done} mod(s) désinstallé(s), arrêt sur le suivant"))?;
+        report.changes.extend(one.changes);
+        report.warnings.extend(one.warnings);
+    }
+    Ok(report)
+}
+
+pub fn history(conn: &Connection, id: i64) -> Result<Vec<(i64, String)>> {
+    let m = get(conn, id)?;
+    let mut q = conn.prepare("SELECT ts,message FROM history WHERE build_id=?1 AND kind LIKE 'mod_%' ORDER BY ts DESC, id DESC")?;
+    let rows = q.query_map([m.build_id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let (end, middle) = (format!(": {}", m.name), format!(": {} (", m.name));
+    Ok(rows.into_iter().filter(|(_, s)| s.ends_with(&end) || s.contains(&middle)).take(50).collect())
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ListEntry {
+    name: String,
+    #[serde(default)]
+    enabled: bool,
+    #[serde(default)]
+    category: String,
+    #[serde(default)]
+    version: String,
+    #[serde(default)]
+    author: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    url: String,
+    #[serde(default)]
+    requires: Vec<String>,
+    #[serde(default)]
+    incompatible: Vec<String>,
+    #[serde(default)]
+    files: Vec<String>,
+}
+
+/// Liste des mods d'une build en JSON : noms, états et métadonnées, sans aucun fichier du mod.
+pub fn export_list(conn: &Connection, build_id: i64) -> Result<String> {
+    let entries: Vec<ListEntry> = list(conn, Some(build_id))?.into_iter().filter(|m| !m.core).map(|m| ListEntry {
+        name: m.name, enabled: m.enabled, category: m.category, version: m.version, author: m.author, description: m.description,
+        url: m.url, requires: m.requires, incompatible: m.incompatible, files: m.files.into_iter().map(|f| f.rel).collect(),
+    }).collect();
+    Ok(serde_json::to_string_pretty(&serde_json::json!({ "format": "mandy-mods-1", "mods": entries }))?)
+}
+
+/// Applique une liste aux mods déjà présents (même nom) : métadonnées renseignées et état activé.
+/// Rien n'est installé : les mods absents sont seulement signalés.
+pub fn import_list(ctx: &Ctx, conn: &Connection, build_id: i64, text: &str, dry: bool) -> Result<Report> {
+    let value: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).context("Fichier illisible.")?;
+    if value["format"] != "mandy-mods-1" {
+        bail!("Ce fichier n'est pas une liste de mods Mandy Swapper.");
+    }
+    let entries: Vec<ListEntry> = serde_json::from_value(value["mods"].clone())?;
+    let current = list(conn, Some(build_id))?;
+    let mut changes = vec![];
+    let mut missing = vec![];
+    let mut metadata = vec![];
+    for e in entries {
+        let Some(m) = current.iter().find(|m| !m.core && m.name.eq_ignore_ascii_case(&e.name)) else {
+            missing.push(e.name);
+            continue;
+        };
+        if m.enabled != e.enabled {
+            changes.push((m.id, e.enabled));
+        }
+        let pick = |new: String, old: &str| if new.is_empty() { old.to_string() } else { new };
+        let mut next = m.clone();
+        next.version = pick(e.version, &m.version);
+        next.author = pick(e.author, &m.author);
+        next.description = pick(e.description, &m.description);
+        next.url = pick(e.url, &m.url);
+        next.category = pick(e.category, &m.category);
+        if !e.requires.is_empty() {
+            next.requires = e.requires;
+        }
+        if !e.incompatible.is_empty() {
+            next.incompatible = e.incompatible;
+        }
+        metadata.push(next);
+    }
+    let mut report = set_enabled(ctx, conn, &changes, dry)?;
+    if !missing.is_empty() {
+        report.warnings.push(format!("Absents de cette build, ignorés : {}", missing.join(", ")));
+    }
+    if !dry {
+        for m in &metadata {
+            conn.execute("INSERT OR IGNORE INTO categories VALUES(?1)", [&m.category])?;
+            update_meta(conn, m)?;
+        }
+    }
+    Ok(report)
+}
