@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.1.0 - non publiée
+- Scan en lecture seule, bibliothèque de builds, fiche et comparateur.
+- Suivi du temps de jeu et statistiques.
+- Mods (détection, installation guidée, activation, désinstallation, conflits) et profils.
+- Sauvegardes, snapshots différentiels, diagnostic, outils.
+- Téléchargements HTTPS isolés et catalogue de sources.
+- Mise à jour signée via les releases GitHub.

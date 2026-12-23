@@ -1,0 +1,352 @@
+//! Tests d'intégration sur de faux dossiers : aucune installation réelle n'est touchée.
+use mandy_core::fsx::{self, Txn};
+use mandy_core::process::Proc;
+use mandy_core::{archive, builds, diagnostics, mods, playtime, profiles, saves, scanner, snapshots, tools, Ctx};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+
+fn put(p: &Path, content: &str) {
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(p, content).unwrap();
+}
+
+struct Env {
+    _tmp: tempfile::TempDir,
+    root: PathBuf,
+    ctx: Ctx,
+}
+
+fn env() -> Env {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().to_path_buf();
+    let game = root.join("GTA6.Fake.v1.0.2.1");
+    for f in ["game_scarlett_master.exe", "common.rpf", "data.rpf", "levels.rpf", "audio.rpf", "MicrosoftGame.Config"] {
+        put(&game.join(f), f);
+    }
+    for port in ["vodka", "tequila"] {
+        let rt = root.join(format!("dossier-{port}"));
+        put(&rt.join(format!("{port}.exe")), "engine");
+        put(&rt.join(format!("{port}-launcher.exe")), "launcher");
+        put(&rt.join("vise-bundle.json"), r#"{"target_build":"1.0.2.1"}"#);
+        put(&rt.join("README.md"), "# Demo v0.8.1");
+        put(&rt.join("plugins/core.asi"), "core");
+        put(&rt.join("plugins/extra.asi"), "extra");
+        put(&rt.join("plugins/.disabled/off.asi"), "off");
+        put(&rt.join("mods/README.txt"), "doc");
+        put(&rt.join(".vise-install-manifest.json"), r#"{"installed_files":["plugins/core.asi"]}"#);
+        put(&root.join(format!("data-{port}/1/saves/slot")), "progression");
+        put(&root.join(format!("appdata/app.{port}/launcher-config.json")), &serde_json::json!({"paths": {
+            "larpExe": rt.join(format!("{port}.exe")), "gameDir": game, "dataDir": root.join(format!("data-{port}"))}}).to_string());
+    }
+    // Un dossier au nom trompeur ne doit rien donner.
+    put(&root.join("Vodka GTA VI ultimate/notes.txt"), "rien");
+    let ctx = Ctx::new(root.join("app")).unwrap();
+    Env { _tmp: tmp, root, ctx }
+}
+
+fn scan(e: &Env) -> scanner::ScanResult {
+    let hints = scanner::read_hints(&e.root.join("appdata"));
+    scanner::scan(&[e.root.clone()], &hints, &AtomicBool::new(false), |_| {}).unwrap()
+}
+
+fn setup(e: &Env) -> Vec<builds::Build> {
+    let conn = e.ctx.db().unwrap();
+    for r in scan(e).runtimes {
+        let id = builds::save(&conn, &builds::from_runtime(&r)).unwrap();
+        mods::discover(&conn, id).unwrap();
+    }
+    builds::list(&conn).unwrap()
+}
+
+#[test]
+fn detects_two_builds_and_one_game_without_writing() {
+    let e = env();
+    let before = fsx::list_files(&e.root.join("dossier-vodka")).len();
+    let r = scan(&e);
+    assert_eq!(r.games.len(), 1);
+    assert_eq!(r.games[0].version, "1.0.2.1");
+    let mut names: Vec<_> = r.runtimes.iter().map(|x| x.name.clone()).collect();
+    names.sort();
+    assert_eq!(names, ["Tequila", "VODKA"]);
+    assert!(r.runtimes.iter().all(|x| x.engine_exe.ends_with(".exe") && !x.engine_exe.ends_with("-launcher.exe")));
+    assert!(r.runtimes.iter().all(|x| x.launch_exe.ends_with("-launcher.exe") && x.version == "0.8.1" && x.confidence >= 80));
+    assert_eq!(fsx::list_files(&e.root.join("dossier-vodka")).len(), before);
+}
+
+#[test]
+fn scan_can_be_cancelled() {
+    let e = env();
+    let r = scanner::scan(&[e.root.clone()], &[], &AtomicBool::new(true), |_| {}).unwrap();
+    assert!(r.cancelled && r.runtimes.is_empty());
+}
+
+#[test]
+fn playtime_is_attributed_without_double_count_and_survives_crashes() {
+    let e = env();
+    let bs = setup(&e);
+    let conn = e.ctx.db().unwrap();
+    let (a, b) = (&bs[0], &bs[1]);
+    let proc = |x: &builds::Build, pid, start| Proc { pid, exe: x.engine_exe.to_uppercase(), start };
+    let mut pending = vec![];
+    // Le lanceur seul ne compte pas.
+    playtime::tick(&conn, &[Proc { pid: 1, exe: a.launch_exe.clone(), start: 990 }], 1000, &mut pending).unwrap();
+    assert!(playtime::sessions(&conn).unwrap().is_empty());
+    // Deux processus du même moteur = une session.
+    let run = [proc(a, 10, 1000), proc(a, 11, 1001)];
+    for t in [1000, 1060, 1060, 1120] {
+        playtime::tick(&conn, &run, t, &mut pending).unwrap();
+    }
+    assert_eq!(playtime::sessions(&conn).unwrap().len(), 1);
+    playtime::tick(&conn, &[], 1180, &mut pending).unwrap();
+    assert_eq!(playtime::sessions(&conn).unwrap()[0].duration, 180);
+    // Application tuée en pleine partie : au redémarrage on s'arrête au dernier battement.
+    playtime::tick(&conn, &[proc(b, 20, 2000)], 2000, &mut pending).unwrap();
+    playtime::tick(&conn, &[proc(b, 20, 2000)], 2060, &mut pending).unwrap();
+    playtime::tick(&conn, &[], 90_000, &mut pending).unwrap();
+    let s = playtime::sessions(&conn).unwrap();
+    assert_eq!((s[0].duration, s[0].status.as_str()), (60, "recovered"));
+    // Trou (veille) avec le même processus : le trou n'est pas compté.
+    playtime::tick(&conn, &[proc(a, 30, 100_000)], 100_000, &mut pending).unwrap();
+    playtime::tick(&conn, &[proc(a, 30, 100_000)], 103_600, &mut pending).unwrap();
+    playtime::tick(&conn, &[proc(a, 30, 100_000)], 103_660, &mut pending).unwrap();
+    playtime::tick(&conn, &[], 103_660, &mut pending).unwrap();
+    let total: i64 = playtime::sessions(&conn).unwrap().iter().map(|s| s.duration).sum();
+    assert_eq!(total, 180 + 60 + 60);
+    assert_eq!(builds::list(&conn).unwrap().iter().map(|b| b.playtime).sum::<i64>(), total);
+}
+
+#[test]
+fn discovers_existing_mods_and_toggles_them_natively() {
+    let e = env();
+    let b = setup(&e).into_iter().find(|b| b.name == "VODKA").unwrap();
+    let conn = e.ctx.db().unwrap();
+    let list = mods::list(&conn, Some(b.id)).unwrap();
+    assert_eq!(list.len(), 3);
+    assert!(list.iter().find(|m| m.name == "core").unwrap().core);
+    let off = list.iter().find(|m| m.name == "off").unwrap();
+    assert!(!off.enabled);
+    let extra = list.iter().find(|m| m.name == "extra").unwrap();
+    mods::set_enabled(&e.ctx, &conn, &[(extra.id, false), (off.id, true)], false).unwrap();
+    let rt = Path::new(&b.runtime_dir);
+    assert!(rt.join("plugins/.disabled/extra.asi").is_file() && !rt.join("plugins/extra.asi").exists());
+    assert!(rt.join("plugins/off.asi").is_file());
+    mods::set_enabled(&e.ctx, &conn, &[(extra.id, true)], false).unwrap();
+    assert!(rt.join("plugins/extra.asi").is_file());
+}
+
+fn zip_file(path: &Path, entries: &[(&str, &str)]) {
+    let mut z = zip::ZipWriter::new(fs::File::create(path).unwrap());
+    for (n, c) in entries {
+        z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(c.as_bytes()).unwrap();
+    }
+    z.finish().unwrap();
+}
+
+fn install(e: &Env, conn: &rusqlite::Connection, build: i64, name: &str, entries: &[(&str, &str)]) -> i64 {
+    let zip = e.root.join(format!("{name}.zip"));
+    zip_file(&zip, entries);
+    let plan = mods::preview(&zip).unwrap();
+    let req = mods::InstallRequest {
+        build_id: build,
+        source: zip.display().to_string(),
+        meta: mods::Mod { name: name.into(), ..Default::default() },
+        files: plan.files,
+        allow_game: false,
+    };
+    mods::install(&e.ctx, conn, &req, false).unwrap();
+    mods::list(conn, Some(build)).unwrap().into_iter().find(|m| m.name == name).unwrap().id
+}
+
+#[test]
+fn install_backs_up_detects_conflicts_and_uninstall_restores() {
+    let e = env();
+    let b = setup(&e).remove(0);
+    let conn = e.ctx.db().unwrap();
+    let rt = Path::new(&b.runtime_dir);
+    put(&rt.join("mods/common/data/handling.meta"), "original");
+    let read = || fs::read_to_string(rt.join("mods/common/data/handling.meta")).unwrap();
+
+    let a = install(&e, &conn, b.id, "A", &[("Pack/mods/common/data/handling.meta", "A"), ("Pack/readme.txt", "doc")]);
+    assert_eq!(read(), "A");
+    let second = install(&e, &conn, b.id, "B", &[("mods/common/data/handling.meta", "B")]);
+    assert_eq!(read(), "B");
+    assert!(mods::conflicts(&conn).unwrap().iter().any(|c| c.kind == "same_path"));
+    assert!(mods::uninstall(&e.ctx, &conn, a, false).is_err(), "A est recouvert par B");
+    mods::uninstall(&e.ctx, &conn, second, false).unwrap();
+    assert_eq!(read(), "A");
+    mods::uninstall(&e.ctx, &conn, a, false).unwrap();
+    assert_eq!(read(), "original");
+}
+
+#[test]
+fn externally_modified_file_is_preserved() {
+    let e = env();
+    let b = setup(&e).remove(0);
+    let conn = e.ctx.db().unwrap();
+    let id = install(&e, &conn, b.id, "Perso", &[("x.asi", "v1")]);
+    let target = Path::new(&b.runtime_dir).join("plugins/x.asi");
+    fs::write(&target, "modifié à la main").unwrap();
+    assert!(mods::set_enabled(&e.ctx, &conn, &[(id, false)], false).is_err());
+    let report = mods::uninstall(&e.ctx, &conn, id, false).unwrap();
+    assert!(target.is_file() && !report.warnings.is_empty());
+}
+
+#[test]
+fn dry_run_changes_nothing() {
+    let e = env();
+    let b = setup(&e).remove(0);
+    let conn = e.ctx.db().unwrap();
+    let m = mods::list(&conn, Some(b.id)).unwrap().into_iter().find(|m| m.name == "extra").unwrap();
+    let r = mods::set_enabled(&e.ctx, &conn, &[(m.id, false)], true).unwrap();
+    assert!(!r.changes.is_empty() && Path::new(&b.runtime_dir).join("plugins/extra.asi").is_file());
+    let r = mods::uninstall(&e.ctx, &conn, m.id, true).unwrap();
+    assert!(!r.changes.is_empty() && mods::get(&conn, m.id).unwrap().enabled);
+}
+
+#[test]
+fn profile_switch_is_exact_and_importable() {
+    let e = env();
+    let b = setup(&e).remove(0);
+    let conn = e.ctx.db().unwrap();
+    let all = mods::list(&conn, Some(b.id)).unwrap();
+    let off = all.iter().find(|m| m.name == "off").unwrap().id;
+    let p = profiles::save(&conn, &profiles::Profile { build_id: b.id, name: "Ultimate".into(), mods: [(off, true)].into(), ..Default::default() }).unwrap();
+    profiles::activate(&e.ctx, &conn, p, false).unwrap();
+    let after = mods::list(&conn, Some(b.id)).unwrap();
+    assert!(after.iter().find(|m| m.name == "off").unwrap().enabled);
+    assert!(!after.iter().find(|m| m.name == "extra").unwrap().enabled);
+    assert!(after.iter().find(|m| m.name == "core").unwrap().enabled, "les composants du port restent");
+    let json = profiles::export(&conn, p).unwrap();
+    assert!(profiles::import(&conn, b.id, &json).unwrap().is_empty());
+}
+
+#[test]
+fn failed_profile_switch_rolls_back() {
+    let e = env();
+    let b = setup(&e).remove(0);
+    let conn = e.ctx.db().unwrap();
+    let all = mods::list(&conn, Some(b.id)).unwrap();
+    let id = |n: &str| all.iter().find(|m| m.name == n).unwrap().id;
+    // La copie désactivée de « off » est altérée : l'activation doit échouer après la désactivation de « extra ».
+    fs::write(Path::new(&b.runtime_dir).join("plugins/.disabled/off.asi"), "altéré").unwrap();
+    assert!(mods::set_enabled(&e.ctx, &conn, &[(id("extra"), false), (id("off"), true)], false).is_err());
+    assert!(Path::new(&b.runtime_dir).join("plugins/extra.asi").is_file());
+    assert!(mods::get(&conn, id("extra")).unwrap().enabled);
+}
+
+#[test]
+fn hostile_archives_are_refused() {
+    let e = env();
+    for bad in ["../evil.asi", "plugins/../../evil.asi", "C:/Windows/evil.asi", "/abs.asi", "a/CON.asi", "x.asi:stream"] {
+        let z = e.root.join("bad.zip");
+        zip_file(&z, &[(bad, "x")]);
+        assert!(archive::list(&z).is_err(), "{bad}");
+        assert!(archive::extract(&z, &e.root.join("out")).is_err(), "{bad}");
+    }
+    assert!(!e.root.join("evil.asi").exists());
+    assert!(fsx::safe_join(&e.root, "ok/fichier.txt").is_ok());
+}
+
+#[test]
+fn seven_zip_free_formats_and_scripts_are_not_installed() {
+    let plan = mods::plan(&["Mod/INSTALL.cmd".into(), "Mod/plugins/a.asi".into(), "model.ydr".into()]);
+    assert!(plan.files[0].root.is_empty());
+    assert_eq!(plan.files[1].dest, "plugins/a.asi");
+    assert_eq!((plan.files[2].root.as_str(), plan.files[2].dest.as_str()), ("mods", "stream/model.ydr"));
+    assert!(!plan.warnings.is_empty());
+}
+
+#[test]
+fn save_and_restore_keep_a_safety_copy() {
+    let e = env();
+    let b = setup(&e).remove(0);
+    let conn = e.ctx.db().unwrap();
+    let data = PathBuf::from(&b.save_paths[0]);
+    put(&data.join("1/temp/core.dmp"), "bruit");
+    let id = saves::create(&e.ctx, &conn, b.id, "Début", "manuelle").unwrap();
+    fs::write(data.join("1/saves/slot"), "écrasé").unwrap();
+    put(&data.join("1/saves/nouveau"), "n");
+    let preview = saves::restore(&e.ctx, &conn, id, true).unwrap();
+    assert_eq!(fs::read_to_string(data.join("1/saves/slot")).unwrap(), "écrasé");
+    assert!(preview.changes.iter().any(|c| c.action == "retirer"));
+    saves::restore(&e.ctx, &conn, id, false).unwrap();
+    assert_eq!(fs::read_to_string(data.join("1/saves/slot")).unwrap(), "progression");
+    assert!(!data.join("1/saves/nouveau").exists());
+    assert!(data.join("1/temp/core.dmp").exists(), "les fichiers hors sauvegarde restent");
+    assert_eq!(saves::list(&conn).unwrap().len(), 2, "filet créé avant restauration");
+}
+
+#[test]
+fn snapshot_compare_and_restore() {
+    let e = env();
+    let b = setup(&e).remove(0);
+    let conn = e.ctx.db().unwrap();
+    let rt = Path::new(&b.runtime_dir);
+    let id = snapshots::create(&e.ctx, &conn, b.id, "Référence", "manuel", false).unwrap();
+    fs::write(rt.join("plugins/extra.asi"), "cassé !!").unwrap();
+    fs::remove_file(rt.join("plugins/core.asi")).unwrap();
+    put(&rt.join("plugins/intrus.asi"), "i");
+    let kinds: Vec<_> = snapshots::compare(&conn, id).unwrap().into_iter().map(|d| d.kind).collect();
+    assert_eq!(kinds.len(), 3, "{kinds:?}");
+    snapshots::restore(&e.ctx, &conn, id, true, false).unwrap();
+    assert_eq!(fs::read_to_string(rt.join("plugins/extra.asi")).unwrap(), "extra");
+    assert!(rt.join("plugins/core.asi").is_file() && !rt.join("plugins/intrus.asi").exists());
+    assert!(snapshots::compare(&conn, id).unwrap().is_empty());
+}
+
+#[test]
+fn interrupted_transaction_is_rolled_back_at_startup() {
+    let e = env();
+    let a = e.root.join("t/a");
+    put(&a, "a");
+    let mut t = Txn::begin(&e.ctx.data_dir).unwrap();
+    t.mv(&a, &e.root.join("t/b")).unwrap();
+    assert!(Txn::begin(&e.ctx.data_dir).is_err(), "une seule opération à la fois");
+    std::mem::forget(t); // simule un arrêt brutal
+    assert!(fsx::recover_journal(&e.ctx.data_dir).unwrap().is_some());
+    assert!(a.is_file() && !e.root.join("t/b").exists());
+}
+
+#[test]
+fn clone_compare_diagnose_and_clean() {
+    let e = env();
+    let b = setup(&e).remove(0);
+    let conn = e.ctx.db().unwrap();
+    let dest = e.root.join("clone");
+    let items: Vec<String> = builds::top_entries(Path::new(&b.runtime_dir)).unwrap().into_iter().map(|x| x.name).collect();
+    builds::clone(&e.ctx, &conn, b.id, &dest, &items, "Copie", false).unwrap();
+    let c = builds::compare(&conn, Path::new(&b.runtime_dir), &dest, true).unwrap();
+    assert_eq!((c.only_a, c.only_b, c.different), (0, 0, 0));
+    assert!(builds::clone(&e.ctx, &conn, b.id, &dest, &items, "Encore", false).is_err(), "destination non vide");
+
+    let checks = diagnostics::run(&e.ctx, &conn, b.id).unwrap();
+    assert!(checks.iter().all(|c| c.status != "error"), "{checks:?}");
+    fs::remove_file(&b.engine_exe).unwrap();
+    assert!(diagnostics::run(&e.ctx, &conn, b.id).unwrap().iter().any(|c| c.status == "error"));
+
+    put(&Path::new(&b.save_paths[0]).join("1/temp/x.dmp"), "dump");
+    let temp = tools::temp_files(&e.ctx, &conn).unwrap();
+    assert_eq!(temp.len(), 1);
+    let outsider = e.root.join("GTA6.Fake.v1.0.2.1/common.rpf").display().to_string();
+    assert_eq!(tools::clean(&e.ctx, &conn, &[outsider.clone()]).unwrap().0, 0);
+    assert!(Path::new(&outsider).is_file());
+
+    builds::remove(&conn, b.id).unwrap();
+    assert!(Path::new(&b.launch_exe).is_file(), "retirer la référence ne supprime rien");
+}
+
+#[test]
+fn detected_mod_that_rewrote_its_settings_can_still_be_toggled() {
+    let e = env();
+    let b = setup(&e).remove(0);
+    let conn = e.ctx.db().unwrap();
+    let id = mods::list(&conn, Some(b.id)).unwrap().into_iter().find(|m| m.name == "extra").unwrap().id;
+    let file = Path::new(&b.runtime_dir).join("plugins/extra.asi");
+    fs::write(&file, "réglages réécrits par le mod").unwrap();
+    mods::set_enabled(&e.ctx, &conn, &[(id, false)], false).unwrap();
+    mods::set_enabled(&e.ctx, &conn, &[(id, true)], false).unwrap();
+    assert_eq!(fs::read_to_string(file).unwrap(), "réglages réécrits par le mod");
+}

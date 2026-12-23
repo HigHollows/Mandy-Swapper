@@ -1,0 +1,10 @@
+node_modules/
+dist/
+target/
+src-tauri/gen/
+*.log
+release/
+*.key
+*.key.pub
+app-icon.png
+.claude/

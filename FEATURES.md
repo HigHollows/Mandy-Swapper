@@ -1,0 +1,34 @@
+# État réel des fonctionnalités (0.1.0)
+
+**Testé** = test automatisé ou essai sur une vraie installation. **Écrit** = codé et compilé, jamais exercé de bout en bout.
+
+| Fonctionnalité | État | Remarque |
+|---|---|---|
+| Scan lecture seule, 2 ports + jeu | Testé (réel) | |
+| Détection des mods existants | Testé (réel) | composants du port séparés |
+| Liste d'archives ZIP / 7Z | Testé | 7Z : liste vérifiée sur une vraie archive, extraction non testée |
+| Archives RAR | Écrit | fichiers > 1 Go refusés |
+| Installation / désinstallation / activation de mods | Testé (faux dossiers) | jamais appliqué aux vraies builds |
+| Conflits, dépendances, incompatibilités | Testé (conflits) | dépendances déclarées à la main |
+| Profils : créer, activer, dupliquer, comparer, exporter | Testé (activer, export/import) | pas de fichiers de configuration propres au profil |
+| Temps de jeu, reprise après arrêt | Testé (processus simulés) | jamais mesuré avec le vrai jeu |
+| Lancement | Écrit | |
+| Statistiques et historique | Vérifié à l'écran (données fictives) | |
+| Sauvegardes : créer, restaurer | Testé (faux dossiers) | automatique, import, export : écrits |
+| Snapshots : créer, comparer, restaurer | Testé (faux dossiers) | sert aussi de vérificateur d'intégrité |
+| Clonage, comparateur | Testé | |
+| Diagnostic | Testé (réel) | |
+| Journaux, configurations, stockage | Écrit | |
+| Nettoyage | Testé | |
+| Téléchargements (reprise, SHA-256, Defender) | Écrit | jamais exercé sur le réseau |
+| Sources de mods | Écrit | ouverture dans le navigateur ; aucune API de site intégrée |
+| Mise à jour signée via GitHub | Écrit | ne peut être vérifiée qu'après publication de deux releases |
+| Français / anglais | Partiel | messages du moteur (diagnostic, erreurs, historique) en français seulement |
+| Thèmes, images personnalisées, recherche, raccourcis, glisser-déposer | Écrit | |
+
+## Non réalisé
+- Icône dans la zone de notification et démarrage minimisé ; notifications Windows (seules les notifications internes existent).
+- Paramètres personnalisés et fichiers de configuration par profil.
+- Snapshot automatique avant installation d'un mod (les fichiers remplacés et les sauvegardes le sont).
+- Logos image pour les sources.
+- Certificat de signature Windows (Authenticode).
