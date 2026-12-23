@@ -13,6 +13,7 @@
 | Profils : créer, activer, dupliquer, comparer, exporter | Testé (activer, export/import) | pas de fichiers de configuration propres au profil |
 | Temps de jeu, reprise après arrêt | Testé (processus simulés) | jamais mesuré avec le vrai jeu |
 | Lancement | Écrit | |
+| Application compilée : démarrage, lecture de l’état, scan | Testé (réel) | aucun jeu lancé ; installateur non exécuté |
 | Statistiques et historique | Vérifié à l'écran (données fictives) | |
 | Sauvegardes : créer, restaurer | Testé (faux dossiers) | automatique, import, export : écrits |
 | Snapshots : créer, comparer, restaurer | Testé (faux dossiers) | sert aussi de vérificateur d'intégrité |
@@ -22,7 +23,7 @@
 | Nettoyage | Testé | |
 | Téléchargements (reprise, SHA-256, Defender) | Écrit | jamais exercé sur le réseau |
 | Sources de mods | Écrit | ouverture dans le navigateur ; aucune API de site intégrée |
-| Mise à jour signée via GitHub | Écrit | ne peut être vérifiée qu'après publication de deux releases |
+| Mise à jour signée via GitHub | Écrit | fichier signé produit ; installation d’une mise à jour vérifiable seulement après deux releases |
 | Français / anglais | Partiel | messages du moteur (diagnostic, erreurs, historique) en français seulement |
 | Thèmes, images personnalisées, recherche, raccourcis, glisser-déposer | Écrit | |
 
