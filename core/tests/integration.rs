@@ -358,3 +358,25 @@ fn icone_executable_refuse_un_faux_programme() {
     std::fs::write(&exe, b"pas un programme").unwrap();
     assert!(mandy_core::modules::icon::exe_icon(&exe).is_err());
 }
+
+#[test]
+fn graphismes_lecture_et_commande_de_preparation() {
+    use mandy_core::modules::gfx;
+    let dir = tempfile::tempdir().unwrap();
+    let app = dir.path().join("app.port.test");
+    let data = app.join("data").join("ABC");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("settings.ini"), "[picture]\r\nvignette = off\r\n").unwrap();
+    let cfg = serde_json::json!({"paths": {"larpExe": "C:\\p\\port.exe", "gameDir": "C:\\jeu", "cacheDir": "C:\\cache", "dataDir": app.join("data")},
+        "launch": {"vsync": false, "resolution": "1920x1080", "mfgUnlocker": "x"}});
+    std::fs::write(app.join("launcher-config.json"), cfg.to_string()).unwrap();
+
+    let g = gfx::read(dir.path(), "C:/p/port.exe").unwrap();
+    assert_eq!((g.settings[0].key.as_str(), g.settings[0].value.as_str()), ("vignette", "off"));
+    assert!(g.launch.contains_key("vsync") && !g.launch.contains_key("mfgUnlocker"));
+    let p = gfx::prepare(dir.path(), "C:\\p\\port.exe", "balanced").unwrap();
+    assert_eq!(p.args, ["prepare-shaders", "C:\\jeu", "--prepare-mode", "balanced"]);
+    assert_eq!(p.env["LARP_RESOLUTION"], "1920x1080");
+    assert!(gfx::prepare(dir.path(), "C:\\p\\port.exe", "--pipelines").is_err());
+    assert!(gfx::read(dir.path(), "C:\\autre.exe").is_err());
+}

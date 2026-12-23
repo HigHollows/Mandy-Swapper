@@ -18,7 +18,7 @@ export type Session = { id: number; build_id: number | null; build_name: string;
 export type Download = { id: number; url: string; file_name: string; path: string; total: number | null; received: number; status: string; sha256: string; scan: string; error: string; created: number };
 export type Source = { id: number; name: string; url: string; logo: string; description: string; kind: string; enabled: boolean; compat: string; access: string };
 export type AppState = {
-  builds: Build[]; running: number[]; mods: Mod[]; conflicts: Conflict[]; profiles: Profile[]; saves: Save[]; snapshots: Snapshot[];
+  builds: Build[]; running: number[]; preparing?: number[]; mods: Mod[]; conflicts: Conflict[]; profiles: Profile[]; saves: Save[]; snapshots: Snapshot[];
   sessions: Session[]; downloads: Download[]; sources: Source[]; categories: string[]; history: { ts: number; kind: string; message: string }[];
   settings: Record<string, string>; notices: string[]; data_dir: string;
 };

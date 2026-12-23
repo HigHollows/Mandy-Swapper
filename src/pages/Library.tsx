@@ -1,10 +1,11 @@
-import { ImagePlus, Info, Play, Plus, Radar, Square } from "lucide-react";
+import { ImagePlus, Info, Play, Plus, Radar, SlidersHorizontal, Square } from "lucide-react";
 import { useState } from "react";
 import { call, IMAGES, pickFile } from "../lib/api";
 import { bytes, date, duration, dateTime } from "../lib/format";
 import { t } from "../lib/i18n";
-import { Art, Badge, Btn, Card, Empty, H2, Select, Stat, useApp } from "../lib/ui";
+import { Art, Badge, Btn, Card, Empty, H2, IconBtn, Select, Stat, useApp } from "../lib/ui";
 import Onboarding from "./Onboarding";
+import Graphics from "./Graphics";
 
 export const STATUS = { ready: ["ok", "Prête"], missing: ["error", "Exécutable manquant"], no_game: ["warn", "Données du jeu absentes"] } as const;
 
@@ -12,6 +13,7 @@ export default function Library() {
   const { state, openBuild, play, run, confirm, go } = useApp();
   const [picked, setPicked] = useState<number>(Number(localStorage.getItem("build")) || 0);
   const [scan, setScan] = useState(false);
+  const [gfx, setGfx] = useState<number | null>(null);
   const { builds, sessions } = state;
   const build = builds.find((b) => b.id === picked) ?? builds.find((b) => b.id === sessions[0]?.build_id) ?? builds[0];
   const select = (id: number) => { setPicked(id); localStorage.setItem("build", String(id)); };
@@ -56,6 +58,7 @@ export default function Library() {
               <div className="flex flex-wrap items-center gap-2">
                 <Select value={build.id} onChange={select} options={builds.map((b) => [b.id, `${b.name} ${b.version}`])} className="!h-11" />
                 {profiles.length > 0 && <Select value={build.active_profile_id ?? 0} onChange={(id) => id && play(build.id, id)} options={[[0, t("Jouer avec un profil…")], ...profiles.map((p) => [p.id, p.name] as [number, string])]} className="!h-11" />}
+                <Btn size="lg" icon={<SlidersHorizontal size={16} />} onClick={() => setGfx(build.id)}>{t("Graphismes")}</Btn>
                 <Btn size="lg" icon={<Info size={16} />} onClick={() => openBuild(build.id)}>{t("Détails")}</Btn>
                 {running
                   ? <Btn variant="danger" size="lg" className="min-w-40" icon={<Square size={15} />} onClick={stop}>{t("Fermer le jeu")}</Btn>
@@ -90,6 +93,7 @@ export default function Library() {
                 <dl className="grid grid-cols-2 gap-2 text-[13px]"><div><dt className="text-xs text-dim">{t("Temps de jeu")}</dt><dd>{duration(b.playtime)}</dd></div><div><dt className="text-xs text-dim">{t("Dernière fois")}</dt><dd>{date(b.last_played)}</dd></div></dl>
                 <div className="flex gap-2">
                   <Btn variant={b.id === build?.id ? "primary" : "ghost"} className="flex-1" icon={<Play size={13} fill="currentColor" />} disabled={b.status !== "ready" || state.running.includes(b.id)} onClick={() => play(b.id)}>{state.running.includes(b.id) ? t("En jeu") : t("Jouer")}</Btn>
+                  <IconBtn label={t("Graphismes et shaders")} icon={<SlidersHorizontal size={15} />} onClick={() => setGfx(b.id)} />
                   <Btn className="flex-1" onClick={() => openBuild(b.id)}>{t("Détails")}</Btn>
                 </div>
               </div>
@@ -103,6 +107,7 @@ export default function Library() {
         {state.history.length === 0 && <p className="text-dim">{t("Rien pour l'instant.")}</p>}
         <ul>{state.history.slice(0, 8).map((h, i) => <li key={i} className="flex justify-between gap-3 border-t border-line py-2 text-[13px] first:border-0"><span className="truncate">{h.message}</span><span className="shrink-0 text-xs text-dim">{dateTime(h.ts)}</span></li>)}</ul>
       </Card>
+      {gfx !== null && <Graphics buildId={gfx} onClose={() => setGfx(null)} />}
       {scan && <Onboarding onClose={() => setScan(false)} />}
     </div>
   );

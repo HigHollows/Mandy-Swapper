@@ -13,6 +13,8 @@
 | Profils : créer, activer, dupliquer, comparer, exporter | Testé (activer, export/import) | pas de fichiers de configuration propres au profil |
 | Temps de jeu, reprise après arrêt | Testé (processus simulés) | jamais mesuré avec le vrai jeu |
 | Lancement | Écrit | |
+| Graphismes par launcher | Lecture testée (réel) | enregistrement testé sur fichiers factices seulement |
+| Préchargement des shaders (`prepare-shaders`) | Écrit | jamais exécuté avec un vrai port |
 | Application compilée : démarrage, lecture de l’état, scan | Testé (réel) | aucun jeu lancé ; installateur non exécuté |
 | Statistiques et historique | Vérifié à l'écran (données fictives) | |
 | Sauvegardes : créer, restaurer | Testé (faux dossiers) | automatique, import, export : écrits |

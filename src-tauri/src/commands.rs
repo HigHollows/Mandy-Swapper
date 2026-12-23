@@ -2,7 +2,7 @@
 //! l'interface n'a aucun accès direct au système de fichiers ni au shell.
 use base64::Engine;
 use mandy_core::fsx::{self, Report};
-use mandy_core::{archive, builds, db, diagnostics, downloads, mods, playtime, process, profiles, saves, scanner, snapshots, tools, Ctx};
+use mandy_core::{archive, builds, db, diagnostics, downloads, gfx, mods, playtime, process, profiles, saves, scanner, snapshots, tools, Ctx};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -18,7 +18,11 @@ pub struct App {
     scan_cancel: Arc<AtomicBool>,
     transfers: Arc<Mutex<HashMap<i64, Arc<AtomicU8>>>>,
     notices: Vec<String>,
+    /// Préparations de shaders en cours, par build. Leur processus n'est pas une partie.
+    preparing: Preparing,
 }
+
+type Preparing = Arc<Mutex<HashMap<i64, std::process::Child>>>;
 
 type R<T> = Result<T, String>;
 
@@ -63,7 +67,7 @@ fn state(app: State<App>) -> R<Value> {
             .collect::<Result<_, _>>()?;
         let mods = mods::list(c, None)?;
         Ok(json!({
-            "builds": list, "running": running, "mods": mods, "conflicts": mods::conflicts(c)?, "profiles": profiles::list(c)?,
+            "builds": list, "running": running, "preparing": app.preparing.lock().unwrap().keys().copied().collect::<Vec<_>>(), "mods": mods, "conflicts": mods::conflicts(c)?, "profiles": profiles::list(c)?,
             "saves": saves::list(c)?, "snapshots": snapshots::list(c)?, "sessions": playtime::sessions(c)?,
             "downloads": downloads::list(c)?, "sources": sources, "categories": categories, "history": tools::history(c, 200)?,
             "settings": settings, "notices": app.notices, "data_dir": ctx.data_dir.display().to_string(),
@@ -164,6 +168,9 @@ struct Launch {
 #[tauri::command(async)]
 fn launch(app: State<App>, build_id: i64, profile_id: Option<i64>, confirm_hash: Option<String>) -> R<Launch> {
     with(&app, |ctx, c| {
+        if !app.preparing.lock().unwrap().is_empty() {
+            anyhow::bail!("Préparation des shaders en cours : attendez la fin ou arrêtez-la.");
+        }
         let b = builds::get(c, build_id)?;
         let profile = profile_id.or(b.active_profile_id).map(|id| profiles::get(c, id)).transpose()?;
         if profile.as_ref().is_some_and(|p| p.build_id != b.id) {
@@ -201,6 +208,121 @@ fn close_game(app: State<App>, build_id: i64) -> R<usize> {
         let b = builds::get(c, build_id)?;
         Ok(process::kill(&b.engine_exe))
     })
+}
+
+fn appdata(handle: &AppHandle) -> R<PathBuf> {
+    handle.path().data_dir().map_err(|x| x.to_string())
+}
+
+#[tauri::command(async)]
+fn gfx_get(app: State<App>, handle: AppHandle, build_id: i64) -> R<gfx::Gfx> {
+    let dir = appdata(&handle)?;
+    with(&app, |_, c| gfx::read(&dir, &builds::get(c, build_id)?.engine_exe))
+}
+
+#[tauri::command(async)]
+fn gfx_save(app: State<App>, handle: AppHandle, build_id: i64, settings: std::collections::BTreeMap<String, String>, launch: serde_json::Map<String, serde_json::Value>) -> R<()> {
+    let dir = appdata(&handle)?;
+    with(&app, |ctx, c| gfx::save(ctx, c, &dir, build_id, &settings, &launch))
+}
+
+#[derive(Clone, Serialize)]
+struct PrepareEvent {
+    build_id: i64,
+    line: String,
+    done: bool,
+    ok: bool,
+}
+
+/// Retire les séquences de couleur des journaux du moteur.
+fn plain(line: &str) -> String {
+    let mut out = String::new();
+    let mut escape = false;
+    for ch in line.chars() {
+        match ch {
+            '\u{1b}' => escape = true,
+            c if escape => escape = !c.is_ascii_alphabetic(),
+            c => out.push(c),
+        }
+    }
+    out.chars().take(220).collect()
+}
+
+fn relay(stream: impl std::io::Read + Send + 'static, handle: AppHandle, build_id: i64) {
+    use std::io::BufRead;
+    std::thread::spawn(move || {
+        for line in std::io::BufReader::new(stream).split(b'\n').map_while(Result::ok) {
+            let line = plain(String::from_utf8_lossy(&line).trim());
+            if !line.is_empty() {
+                let _ = handle.emit("prepare", PrepareEvent { build_id, line, done: false, ok: false });
+            }
+        }
+    });
+}
+
+#[tauri::command(async)]
+fn shaders_prepare(app: State<App>, handle: AppHandle, build_id: i64, mode: String, confirm_hash: Option<String>) -> R<Launch> {
+    let dir = appdata(&handle)?;
+    let preparing = app.preparing.clone();
+    with(&app, |_, c| {
+        let b = builds::get(c, build_id)?;
+        let p = gfx::prepare(&dir, &b.engine_exe, &mode)?;
+        let mut map = preparing.lock().unwrap();
+        if !map.is_empty() {
+            anyhow::bail!("Une préparation est déjà en cours.");
+        }
+        builds::ensure_stopped(&b)?;
+        // Même règle que pour Jouer : premier lancement ou moteur remplacé, on confirme l'empreinte.
+        let hash = fsx::hash_cached(c, &p.exe)?;
+        let key = format!("trusted_engine_{build_id}");
+        if db::setting(c, &key)?.as_deref() != Some(hash.as_str()) && confirm_hash.as_deref() != Some(hash.as_str()) {
+            return Ok(Launch { needs_confirm: true, exe: b.engine_exe, hash, args: p.args });
+        }
+        db::set_setting(c, &key, &hash)?;
+        use std::os::windows::process::CommandExt;
+        use std::process::Stdio;
+        let mut child = std::process::Command::new(&p.exe)
+            .args(&p.args)
+            .envs(&p.env)
+            .current_dir(p.exe.parent().unwrap_or(Path::new(".")))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .creation_flags(0x0800_0000) // sans fenêtre de console
+            .spawn()?;
+        relay(child.stdout.take().unwrap(), handle.clone(), build_id);
+        relay(child.stderr.take().unwrap(), handle.clone(), build_id);
+        map.insert(build_id, child);
+        drop(map);
+        let (preparing, handle) = (preparing.clone(), handle.clone());
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let mut map = preparing.lock().unwrap();
+            let Some(child) = map.get_mut(&build_id) else { return };
+            let status = match child.try_wait() {
+                Ok(None) => continue,
+                Ok(Some(s)) => Some(s),
+                Err(_) => None,
+            };
+            map.remove(&build_id);
+            drop(map);
+            let ok = status.is_some_and(|s| s.success());
+            let line = if ok { "Shaders prêts.".into() } else { format!("Préparation arrêtée ({})", status.map_or("état inconnu".into(), |s| s.to_string())) };
+            let _ = handle.emit("prepare", PrepareEvent { build_id, line, done: true, ok });
+            let _ = handle.emit("changed", ());
+            return;
+        });
+        db::log(c, "launch", &format!("Préparation des shaders : {}", b.name), Some(build_id))?;
+        Ok(Launch { needs_confirm: false, exe: b.engine_exe, hash, args: p.args })
+    })
+}
+
+#[tauri::command(async)]
+fn shaders_cancel(app: State<App>, build_id: i64) -> R<()> {
+    if let Some(child) = app.preparing.lock().unwrap().get_mut(&build_id) {
+        child.kill().map_err(|x| x.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -634,13 +756,18 @@ async fn install_update(handle: AppHandle, version: String) -> R<()> {
 }
 
 /// Fil de suivi : sessions de jeu et sauvegardes automatiques.
-fn tracker(handle: AppHandle, ctx: Ctx, pending: Arc<Mutex<Vec<playtime::Pending>>>) {
+fn tracker(handle: AppHandle, ctx: Ctx, pending: Arc<Mutex<Vec<playtime::Pending>>>, preparing: Preparing) {
     std::thread::spawn(move || {
         let mut watcher = process::Watcher::default();
         let mut n = 0u64;
         loop {
             if let Ok(conn) = ctx.db() {
-                let events = playtime::tick(&conn, &watcher.list(), db::now(), &mut pending.lock().unwrap());
+                let events = {
+                    let mut procs = watcher.list();
+                    let ids: Vec<u32> = preparing.lock().unwrap().values().map(|c| c.id()).collect();
+                    procs.retain(|p| !ids.contains(&p.pid));
+                    playtime::tick(&conn, &procs, db::now(), &mut pending.lock().unwrap())
+                };
                 match events {
                     Ok(ev) if !ev.is_empty() => {
                         let _ = handle.emit("changed", ());
@@ -680,8 +807,9 @@ pub fn run() {
             }
             downloads::recover(&ctx.db()?)?;
             let pending = Arc::new(Mutex::new(vec![]));
-            tracker(tauri_app.handle().clone(), ctx.clone(), pending.clone());
-            tauri_app.manage(App { ctx, pending, scan_cancel: Default::default(), transfers: Default::default(), notices });
+            let preparing = Preparing::default();
+            tracker(tauri_app.handle().clone(), ctx.clone(), pending.clone(), preparing.clone());
+            tauri_app.manage(App { ctx, pending, scan_cancel: Default::default(), transfers: Default::default(), notices, preparing });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -691,7 +819,8 @@ pub fn run() {
             profile_import, save_create, save_restore, save_rename, save_remove, save_export, save_import, snapshot_create,
             snapshot_compare, snapshot_restore, snapshot_remove, download_add, download_resume, download_control, download_remove,
             source_save, source_remove, diagnose, logs, read_log, read_config, write_config, temp_files, clean, export_report,
-            export_config, import_config, backup_database, read_image, check_update, install_update
+            export_config, import_config, backup_database, read_image, check_update, install_update, gfx_get, gfx_save,
+            shaders_prepare, shaders_cancel
         ])
         .run(tauri::generate_context!())
         .expect("démarrage de Mandy Swapper impossible");

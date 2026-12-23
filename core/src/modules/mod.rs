@@ -2,6 +2,7 @@ pub mod archive;
 pub mod builds;
 pub mod diagnostics;
 pub mod downloads;
+pub mod gfx;
 pub mod icon;
 pub mod mods;
 pub mod playtime;
