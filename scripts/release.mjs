@@ -8,9 +8,10 @@ import { homedir } from "node:os";
 const { version } = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
 const key = process.env.MANDY_KEY ?? `${homedir()}/.tauri/mandy-swapper.key`;
 if (!existsSync(key)) throw new Error(`Clé de signature introuvable : ${key}`);
+// Les chemins de compilation (dossier du compte Windows) ne doivent pas figurer dans l'exécutable publié.
 execSync("npx tauri build", {
   stdio: "inherit",
-  env: { ...process.env, TAURI_SIGNING_PRIVATE_KEY: readFileSync(key, "utf8").trim(), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "" },
+  env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: [`--remap-path-prefix=${process.cwd()}=mandy`, `--remap-path-prefix=${homedir()}=~`].reverse().join("\x1f"), TAURI_SIGNING_PRIVATE_KEY: readFileSync(key, "utf8").trim(), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "" },
 });
 
 const name = `Mandy Swapper_${version}_x64-setup.exe`;

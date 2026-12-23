@@ -1,6 +1,6 @@
 # Changelog
 
-## Non publié
+## 0.1.0 - 23/12/2026
 - Données : explorateur des dossiers d'une build, informations et empreintes, vue hexadécimale, catalogue, recherche, comparaison et contrôle d'intégrité (voir docs/EXPLORATEUR.md).
 - Débogage : journaux en direct et analysés, recherche, plantages signalés par Windows, processus et fichiers modifiés, dépendances, parties, rapport de diagnostic (voir docs/DEBOGAGE.md).
 - Atelier de mods : projets, éditeur de code, versions, comparaison, paquet installable et Git local (voir docs/ATELIER.md).
@@ -10,8 +10,6 @@
 - Graphismes par launcher : préréglages, profil console, et préchargement des shaders avant de jouer.
 - Refonte de l'interface : palette graphite, logo Mandy, tableau de bord et cartes revus.
 - Les cartes des builds affichent l'icône du launcher, lue dans son exécutable.
-
-## 0.1.0 - non publiée
 - Scan en lecture seule, bibliothèque de builds, fiche et comparateur.
 - Suivi du temps de jeu et statistiques.
 - Mods (détection, installation guidée, activation, désinstallation, conflits) et profils.
