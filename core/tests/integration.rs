@@ -350,3 +350,11 @@ fn detected_mod_that_rewrote_its_settings_can_still_be_toggled() {
     mods::set_enabled(&e.ctx, &conn, &[(id, true)], false).unwrap();
     assert_eq!(fs::read_to_string(file).unwrap(), "réglages réécrits par le mod");
 }
+
+#[test]
+fn icone_executable_refuse_un_faux_programme() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("faux.exe");
+    std::fs::write(&exe, b"pas un programme").unwrap();
+    assert!(mandy_core::modules::icon::exe_icon(&exe).is_err());
+}

@@ -1,5 +1,8 @@
 # Changelog
 
+## Non publié
+- Les cartes des builds affichent l'icône du launcher, lue dans son exécutable.
+
 ## 0.1.0 - non publiée
 - Scan en lecture seule, bibliothèque de builds, fiche et comparateur.
 - Suivi du temps de jeu et statistiques.

@@ -567,11 +567,13 @@ fn backup_database(app: State<App>, path: String) -> R<()> {
     })
 }
 
-/// Image locale choisie par l'utilisateur, transmise en data URL.
+/// Image locale ou icône d'un exécutable, transmise en data URL.
 #[tauri::command(async)]
 fn read_image(path: String) -> R<String> {
     let p = Path::new(&path);
+    let data = |mime: &str, bytes: Vec<u8>| format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes));
     let mime = match p.extension().map(|x| x.to_string_lossy().to_lowercase()).as_deref() {
+        Some("exe") => return Ok(data("image/x-icon", mandy_core::modules::icon::exe_icon(p).map_err(|x| x.to_string())?)),
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
         Some("webp") => "image/webp",
@@ -581,7 +583,7 @@ fn read_image(path: String) -> R<String> {
         return Err("Image de plus de 12 Mo.".into());
     }
     let bytes = std::fs::read(p).map_err(|x| x.to_string())?;
-    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+    Ok(data(mime, bytes))
 }
 
 // ───────────── Mise à jour (releases GitHub signées) ─────────────

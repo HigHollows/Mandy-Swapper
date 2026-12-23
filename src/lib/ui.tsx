@@ -114,10 +114,10 @@ export function useImage(path: string) {
   return src;
 }
 
-/** Image choisie par l'utilisateur, sinon motif original généré à partir du nom. */
+/** Image choisie par l'utilisateur ou icône du programme (.exe), sinon motif généré à partir du nom. */
 export function Art({ path, seed, className = "" }: { path: string; seed: string; className?: string }) {
   const src = useImage(path);
-  if (src) return <img src={src} alt="" className={`object-cover ${className}`} />;
+  if (src) return <img src={src} alt="" className={`${/\.exe$/i.test(path) ? "bg-raised object-contain p-4" : "object-cover"} ${className}`} />;
   const h = [...seed].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 17);
   return (
     <svg className={className} viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice" aria-hidden>

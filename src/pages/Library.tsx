@@ -79,7 +79,7 @@ export default function Library() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {builds.map((b) => (
             <article key={b.id} className={`group overflow-hidden rounded-2xl border bg-panel transition hover:-translate-y-0.5 ${b.id === build?.id ? "border-accent/70" : "border-line"}`}>
-              <button className="block w-full" onClick={() => select(b.id)} aria-label={`${t("Sélectionner")} ${b.name}`}><Art path={b.image} seed={b.name} className="h-32 w-full" /></button>
+              <button className="block w-full" onClick={() => select(b.id)} aria-label={`${t("Sélectionner")} ${b.name}`}><Art path={b.image || b.launch_exe} seed={b.name} className="h-32 w-full" /></button>
               <div className="space-y-2 p-4">
                 <div className="flex items-center justify-between gap-2"><h3 className="truncate font-display text-lg">{b.name} <span className="text-sm text-dim">{b.version}</span></h3><Badge tone={STATUS[b.status][0]}>{t(STATUS[b.status][1])}</Badge></div>
                 <dl className="grid grid-cols-3 text-xs"><div><dt className="text-dim">{t("Temps de jeu")}</dt><dd>{duration(b.playtime)}</dd></div><div><dt className="text-dim">{t("Dernière fois")}</dt><dd>{date(b.last_played)}</dd></div><div><dt className="text-dim">{t("Profil")}</dt><dd className="truncate">{b.profile_name || "—"}</dd></div></dl>
