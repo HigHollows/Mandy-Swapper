@@ -16,7 +16,7 @@ Les projets sont des dossiers ordinaires dans `Documents\Mandy Swapper\Projets`.
 - Pas de branches, de push ni de fusion.
 - Un commit demande un nom et un e-mail déjà configurés dans Git.
 - Aucun format propriétaire n'est interprété et aucune interface de modding de GTA VI n'est supposée.
-- Le moteur est couvert par des tests automatiques ; la page n'a été vérifiée qu'avec des données de démonstration dans un navigateur.
+- Le moteur est couvert par des tests automatiques ; dans l'application réelle, seule l'ouverture de la page a été vérifiée (le reste avec des données de démonstration dans un navigateur).
 
 ## Pas encore fait
 Centre de débogage et explorateur de données du jeu (modules 2 et 3).
