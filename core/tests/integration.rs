@@ -468,3 +468,55 @@ fn desactivation_faite_hors_de_mandy_est_reconnue() {
     mods::uninstall(&e.ctx, &conn, m.id, false).unwrap();
     assert!(!rt.join("mods/Outil.asi.disabled").exists() && !rt.join("mods/Outil.ini").exists());
 }
+
+#[test]
+fn statistiques_d_images_et_lecture_presentmon() {
+    use mandy_core::modules::telemetry::{gpu_engine_usage, parse_header, parse_line, stats};
+    let c = parse_header("Application,ProcessID,MsBetweenPresents,MsUntilDisplayed").unwrap();
+    assert_eq!(parse_line(&c, "x.exe,1,16.5,20").unwrap().ms, 16.5);
+    assert_eq!(parse_line(&c, "x.exe,1,10,NA").unwrap().latency, None);
+    assert!(parse_line(&c, "x.exe,1,NA,NA").is_none() && parse_header("warning: something").is_none());
+
+    // Données synthétiques : 990 images à 10 ms et 10 à 100 ms.
+    let mut f = vec![10.0f32; 990];
+    f.extend([100.0; 10]);
+    let s = stats(&f).unwrap();
+    assert!((s.avg - 91.74).abs() < 0.1);
+    assert!((s.low1.unwrap() - 10.0).abs() < 0.01 && (s.low01.unwrap() - 10.0).abs() < 0.01);
+    assert_eq!(s.stutters, 10);
+    let short = stats(&[10.0; 50]).unwrap();
+    assert!(short.low1.is_none() && short.low01.is_none() && stats(&[]).is_none());
+
+    let i = |n: &str, v: f64| (n.to_string(), v);
+    let engines = [i("pid_1_luid_0_eng_0", 30.0), i("pid_2_luid_0_eng_0", 40.0), i("pid_2_luid_0_eng_1", 5.0)];
+    assert_eq!(gpu_engine_usage(&engines, None), Some(70.0));
+    assert_eq!(gpu_engine_usage(&engines, Some(1)), Some(30.0));
+    assert_eq!(gpu_engine_usage(&engines, Some(9)), None);
+}
+
+#[test]
+fn session_de_mesures_enregistree_reprise_et_exportee() {
+    use mandy_core::modules::{perf, telemetry::{Frames, Sample}};
+    let e = env();
+    let b = setup(&e).remove(0);
+    let conn = e.ctx.db().unwrap();
+    let env_info = serde_json::json!({"cpu": "<test>"});
+    let empty = perf::start(&conn, b.id, "benchmark", &env_info).unwrap();
+    let id = perf::start(&conn, b.id, "game", &env_info).unwrap();
+    for t in 0..3 {
+        let s = Sample { t: 1_000_000 + t * 1000, cpu: Some(10.0 * t as f32), frames: Some(Frames { fps: 100.0, frametime: 10.0, ..Default::default() }), ..Default::default() };
+        perf::add(&conn, id, &s, &[10.0; 100]).unwrap();
+    }
+    assert_eq!(perf::recover(&conn).unwrap(), 2);
+    let list = perf::list(&conn).unwrap();
+    assert_eq!(list.len(), 1, "la session vide {empty} est supprimée");
+    assert_eq!(list[0]["summary"]["metrics"]["cpu_pct"]["avg"], 10.0);
+    assert!(list[0]["summary"]["metrics"].get("gpu_temp_c").is_none());
+    assert_eq!(list[0]["summary"]["fps"]["avg"], 100.0);
+    let csv = perf::export(&conn, id, "csv").unwrap();
+    assert!(csv.lines().count() == 4 && csv.starts_with("seconds,fps"));
+    assert!(perf::export(&conn, id, "html").unwrap().contains("&lt;test&gt;"));
+    assert!(perf::export(&conn, id, "exe").is_err());
+    perf::remove(&conn, id).unwrap();
+    assert!(perf::list(&conn).unwrap().is_empty());
+}

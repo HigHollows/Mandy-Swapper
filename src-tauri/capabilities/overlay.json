@@ -1,0 +1,11 @@
+{
+  "identifier": "overlay",
+  "description": "Overlay : écoute des mesures et déplacement de sa propre fenêtre.",
+  "windows": [
+    "overlay"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging"
+  ]
+}

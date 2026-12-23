@@ -1,6 +1,7 @@
 # Changelog
 
 ## Non publié
+- Performances : mesures du PC, overlay transparent, sessions enregistrées, comparaison et export (CSV, JSON, HTML). FPS avec PresentMon (voir docs/PERFORMANCE.md).
 - Un mod activé ou désactivé en dehors de Mandy (par son lanceur) est maintenant reconnu.
 - Page Mods refaite : filtres, tri, actions groupées, panneau de détails, logos tirés des fichiers des mods, export et import de liste.
 - Graphismes par launcher : préréglages, profil console, et préchargement des shaders avant de jouer.

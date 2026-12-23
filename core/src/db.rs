@@ -63,6 +63,14 @@ INSERT INTO sources(name,url,description,compat) VALUES
 CREATE TABLE history(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, kind TEXT NOT NULL, message TEXT NOT NULL, build_id INTEGER);
 CREATE INDEX idx_history_ts ON history(ts);
 CREATE TABLE file_cache(path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, hash TEXT NOT NULL);
+"#, r#"
+CREATE TABLE perf_sessions(
+  id INTEGER PRIMARY KEY, build_id INTEGER REFERENCES builds(id) ON DELETE SET NULL, build_name TEXT NOT NULL,
+  profile_name TEXT NOT NULL DEFAULT '', mods TEXT NOT NULL DEFAULT '[]', kind TEXT NOT NULL, start INTEGER NOT NULL, end INTEGER,
+  env TEXT NOT NULL DEFAULT '{}', summary TEXT NOT NULL DEFAULT 'null');
+CREATE TABLE perf_samples(
+  session_id INTEGER NOT NULL REFERENCES perf_sessions(id) ON DELETE CASCADE, t INTEGER NOT NULL, data TEXT NOT NULL, frames BLOB NOT NULL);
+CREATE INDEX idx_perf_samples ON perf_samples(session_id, t);
 "#];
 
 pub fn open(path: &Path) -> Result<Connection> {

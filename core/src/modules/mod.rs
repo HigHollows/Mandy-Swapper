@@ -5,6 +5,8 @@ pub mod downloads;
 pub mod gfx;
 pub mod icon;
 pub mod modlogo;
+pub mod perf;
+pub mod telemetry;
 pub mod mods;
 pub mod playtime;
 pub mod process;

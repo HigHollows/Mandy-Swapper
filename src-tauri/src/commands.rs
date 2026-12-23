@@ -1,6 +1,7 @@
 //! Commandes exposées à l'interface. Chaque opération sensible est validée dans `mandy-core` ;
 //! l'interface n'a aucun accès direct au système de fichiers ni au shell.
 use base64::Engine;
+use crate::perf::{self, Perf};
 use mandy_core::fsx::{self, Report};
 use mandy_core::{archive, builds, db, diagnostics, downloads, gfx, modlogo, mods, playtime, process, profiles, saves, scanner, snapshots, tools, Ctx};
 use serde::Serialize;
@@ -40,7 +41,7 @@ fn with<T>(app: &App, f: impl FnOnce(&Ctx, &rusqlite::Connection) -> anyhow::Res
 /// Paramètres que l'interface a le droit de modifier.
 const SETTINGS: &[&str] = &[
     "onboarded", "scan_roots", "downloads_dir", "saves_dir", "snapshots_dir", "auto_save_hours", "backup_before_mod", "dry_run",
-    "notifications", "theme", "language", "banner_image", "update_check",
+    "notifications", "theme", "language", "banner_image", "update_check", "overlay", "perf_record", "perf_interval",
 ];
 
 #[tauri::command(async)]
@@ -442,6 +443,78 @@ fn mod_list_import(app: State<App>, build_id: i64, path: String, dry: bool) -> R
 }
 
 #[tauri::command(async)]
+fn perf_live(app: State<App>, perf_state: State<Perf>) -> R<Value> {
+    let mut live = perf_state.live();
+    with(&app, |_, c| {
+        live["presentmon"] = db::setting(c, "presentmon_path")?.unwrap_or_default().into();
+        Ok(live)
+    })
+}
+
+#[tauri::command(async)]
+fn perf_sessions(app: State<App>) -> R<Vec<Value>> {
+    with(&app, |_, c| mandy_core::modules::perf::list(c))
+}
+
+#[tauri::command(async)]
+fn perf_points(app: State<App>, id: i64) -> R<Vec<Value>> {
+    with(&app, |_, c| mandy_core::modules::perf::points(c, id))
+}
+
+#[tauri::command(async)]
+fn perf_remove(app: State<App>, perf_state: State<Perf>, id: i64) -> R<()> {
+    if perf_state.live()["recording"] == id {
+        return Err("Cette session est en cours d'enregistrement.".into());
+    }
+    with(&app, |_, c| mandy_core::modules::perf::remove(c, id))
+}
+
+#[tauri::command(async)]
+fn perf_export(app: State<App>, id: i64, format: String, path: String) -> R<()> {
+    if !["csv", "json", "html"].contains(&format.as_str()) || !path.to_lowercase().ends_with(&format!(".{format}")) {
+        return Err("Le nom du fichier doit correspondre au format choisi.".into());
+    }
+    with(&app, |_, c| Ok(std::fs::write(&path, mandy_core::modules::perf::export(c, id, &format)?)?))
+}
+
+#[tauri::command(async)]
+fn perf_record(app: State<App>, perf_state: State<Perf>, build_id: i64, seconds: u64) -> R<()> {
+    with(&app, |_, c| builds::get(c, build_id))?;
+    perf_state.record(build_id, seconds.min(4 * 3600));
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn perf_stop(perf_state: State<Perf>) {
+    perf_state.stop();
+}
+
+#[tauri::command(async)]
+fn perf_presentmon(app: State<App>, path: String) -> R<()> {
+    with(&app, |_, c| perf::set_presentmon(c, &path))
+}
+
+#[tauri::command(async)]
+fn overlay_toggle(app: State<App>, handle: AppHandle) -> R<bool> {
+    e(perf::toggle(&handle, &app.ctx))
+}
+
+#[tauri::command(async)]
+fn overlay_edit(app: State<App>, handle: AppHandle, perf_state: State<Perf>, on: bool) -> R<()> {
+    e(perf::edit(&handle, &app.ctx, &perf_state, on))
+}
+
+#[tauri::command(async)]
+fn overlay_config(app: State<App>) -> R<Value> {
+    with(&app, |_, c| Ok(perf::config(c)))
+}
+
+#[tauri::command(async)]
+fn overlay_apply(app: State<App>, handle: AppHandle, perf_state: State<Perf>) -> R<()> {
+    e(perf::apply(&handle, &app.ctx, &perf_state))
+}
+
+#[tauri::command(async)]
 fn category_set(app: State<App>, name: String, remove: bool) -> R<()> {
     with(&app, |_, c| {
         if remove {
@@ -840,6 +913,7 @@ pub fn run() {
                 let _ = w.set_focus();
             }
         }))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
@@ -852,11 +926,21 @@ pub fn run() {
                 Err(x) => notices.push(format!("{x:#}")),
             }
             downloads::recover(&ctx.db()?)?;
+            mandy_core::modules::perf::recover(&ctx.db()?)?;
+            let perf_state = Perf::default();
+            perf::apply(tauri_app.handle(), &ctx, &perf_state)?;
+            perf::start(tauri_app.handle().clone(), perf_state.clone(), ctx.clone());
+            tauri_app.manage(perf_state);
             let pending = Arc::new(Mutex::new(vec![]));
             let preparing = Preparing::default();
             tracker(tauri_app.handle().clone(), ctx.clone(), pending.clone(), preparing.clone());
             tauri_app.manage(App { ctx, pending, scan_cancel: Default::default(), transfers: Default::default(), notices, preparing });
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.app_handle().exit(0);
+            }
         })
         .invoke_handler(tauri::generate_handler![
             state, set_setting, scan, scan_cancel, import_scan, save_build, remove_build, executables, compare_builds, top_entries,
@@ -866,7 +950,9 @@ pub fn run() {
             snapshot_compare, snapshot_restore, snapshot_remove, download_add, download_resume, download_control, download_remove,
             source_save, source_remove, diagnose, logs, read_log, read_config, write_config, temp_files, clean, export_report,
             export_config, import_config, backup_database, read_image, check_update, install_update, gfx_get, gfx_save,
-            shaders_prepare, shaders_cancel, mods_set_enabled, mods_uninstall, mod_logo, mod_history, mod_list_export, mod_list_import
+            shaders_prepare, shaders_cancel, mods_set_enabled, mods_uninstall, mod_logo, mod_history, mod_list_export, mod_list_import,
+            perf_live, perf_sessions, perf_points, perf_remove, perf_export, perf_record, perf_stop, perf_presentmon, overlay_toggle,
+            overlay_edit, overlay_config, overlay_apply
         ])
         .run(tauri::generate_context!())
         .expect("démarrage de Mandy Swapper impossible");

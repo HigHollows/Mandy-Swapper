@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Activity, Archive, BarChart3, Boxes, ClipboardCheck, Download, LayoutGrid, Layers, Search, Settings as Cog, Wrench } from "lucide-react";
+import { Activity, Archive, BarChart3, Boxes, ClipboardCheck, Download, LayoutGrid, Layers, Search, Settings as Cog, Wrench, Gauge } from "lucide-react";
 import { call, on } from "./lib/api";
 import { setLocale, t } from "./lib/i18n";
 import type { AppState, Report } from "./lib/types";
@@ -10,6 +10,7 @@ import Mods from "./pages/Mods";
 import Profiles from "./pages/Profiles";
 import Saves from "./pages/Saves";
 import Downloads from "./pages/Downloads";
+import Performance from "./pages/Performance";
 import Stats from "./pages/Stats";
 import Tools from "./pages/Tools";
 import Settings from "./pages/Settings";
@@ -20,7 +21,7 @@ import logo from "./assets/logo.png";
 const PAGES = [
   ["library", "Bibliothèque", LayoutGrid, Library], ["preparation", "Préparation", ClipboardCheck, Preparation],
   ["mods", "Mods", Boxes, Mods], ["profiles", "Profils", Layers, Profiles], ["saves", "Sauvegardes", Archive, Saves],
-  ["downloads", "Téléchargements", Download, Downloads], ["stats", "Statistiques", BarChart3, Stats],
+  ["downloads", "Téléchargements", Download, Downloads], ["stats", "Statistiques", BarChart3, Stats], ["perf", "Performances", Gauge, Performance],
   ["tools", "Outils", Wrench, Tools], ["settings", "Paramètres", Cog, Settings],
 ] as const;
 
