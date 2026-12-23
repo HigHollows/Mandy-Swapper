@@ -529,3 +529,92 @@ fn lecture_d_une_vraie_sortie_presentmon_2_6_1() {
     let f = parse_line(&c, "jeu.exe,1,0x20F067C3DC0,DXGI,0,0,0,Composed: Flip,11.7621,NA,5.26110000000000,5.57220000000000,0.05350000000000,0.20260000000000,10.6243,6.5769,5.2387,5.1852,0.0535,5.2446,0.1432,0.0848,0.0584,-0.8192,6.5769,NA,NA,NA").unwrap();
     assert!((f.ms - 5.2611).abs() < 0.001 && (f.latency.unwrap() - 10.6243).abs() < 0.001);
 }
+
+#[test]
+fn atelier_de_mods() {
+    use mandy_core::modules::workspace::{handle, Request as R};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("projets");
+    let id = handle(&root, R::Create { name: "Mon mod".into(), author: "moi".into(), script: true }).unwrap().as_str().unwrap().to_string();
+    let p = || id.clone();
+    let script = "scripts/Mon_mod.luau".to_string();
+    let dir = root.join(&id);
+    let read = |path: &str| handle(&root, R::Read { project: p(), path: path.into() }).unwrap();
+
+    // Écriture protégée par l'empreinte ; les fins de ligne du fichier sont conservées.
+    fs::write(dir.join(&script), "a\r\nb\r\n").unwrap();
+    let sha = read(&script)["sha256"].as_str().unwrap().to_string();
+    handle(&root, R::Version { project: p(), label: "base".into() }).unwrap();
+    handle(&root, R::Write { project: p(), path: script.clone(), content: "a\nc\n".into(), expected: sha.clone() }).unwrap();
+    assert_eq!(fs::read(dir.join(&script)).unwrap(), b"a\r\nc\r\n");
+    assert!(handle(&root, R::Write { project: p(), path: script.clone(), content: "x".into(), expected: sha }).is_err());
+
+    // Chemins sortants et dossiers réservés refusés.
+    for bad in ["../x", ".git/config", "a/.GIT/hooks/x", "GIT~1/config", ".mandy/x"] {
+        assert!(handle(&root, R::NewFile { project: p(), path: bad.into() }).is_err(), "{bad}");
+    }
+    assert!(handle(&root, R::Project { project: "..".into() }).is_err());
+
+    let detail = handle(&root, R::Project { project: p() }).unwrap();
+    let version = detail["versions"][0]["id"].as_str().unwrap().to_string();
+    let diff = handle(&root, R::Diff { project: p(), path: script.clone(), version: Some(version.clone()), other: None }).unwrap();
+    let tags: String = diff.as_array().unwrap().iter().map(|l| l["tag"].as_str().unwrap()).collect();
+    assert_eq!(tags, " -+");
+
+    // Restauration : l'état actuel est d'abord gardé, les fichiers ajoutés vont à la corbeille.
+    handle(&root, R::NewFile { project: p(), path: "nouveau.txt".into() }).unwrap();
+    handle(&root, R::Restore { project: p(), version }).unwrap();
+    assert_eq!(fs::read(dir.join(&script)).unwrap(), b"a\r\nb\r\n");
+    assert!(!dir.join("nouveau.txt").exists() && dir.join(".mandy/trash").is_dir());
+    assert_eq!(handle(&root, R::Project { project: p() }).unwrap()["versions"].as_array().unwrap().len(), 2);
+
+    // Le paquet est installable tel quel par le gestionnaire de mods.
+    let zip = tmp.path().join("paquet.zip");
+    assert!(handle(&root, R::Package { project: p(), dest: dir.join("dedans.zip").display().to_string() }).is_err());
+    handle(&root, R::Package { project: p(), dest: zip.display().to_string() }).unwrap();
+    let plan = mods::preview(&zip).unwrap();
+    assert!(plan.recognized, "{:?}", plan.warnings);
+    assert!(plan.files.iter().any(|f| f.root == "runtime" && f.dest == script));
+
+    // Import : la source reste intacte et un dépôt Git étranger n'est pas copié.
+    let source = tmp.path().join("source");
+    put(&source.join(".git/config"), "[core]");
+    put(&source.join("scripts/s.luau"), "-- s");
+    let other = handle(&root, R::Import { source: source.display().to_string() }).unwrap().as_str().unwrap().to_string();
+    assert!(!root.join(&other).join(".git").exists() && root.join(&other).join("scripts/s.luau").is_file());
+    assert!(source.join(".git/config").is_file());
+    let again = handle(&root, R::Import { source: zip.display().to_string() }).unwrap();
+    assert_eq!(again.as_str().unwrap(), "Mon mod 2");
+    assert_eq!(handle(&root, R::List).unwrap()["projects"].as_array().unwrap().len(), 3);
+
+    if handle(&root, R::Project { project: p() }).unwrap()["git"]["available"] == true {
+        handle(&root, R::GitInit { project: p() }).unwrap();
+        let git = handle(&root, R::Project { project: p() }).unwrap()["git"].clone();
+        assert!(git["repo"] == true && !git["changes"].as_array().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn requetes_de_l_interface_de_l_atelier() {
+    // Formes exactes envoyées par src/pages/Workshop.tsx.
+    for json in [
+        r#"{"action":"list"}"#,
+        r#"{"action":"create","name":"a","author":"","script":true}"#,
+        r#"{"action":"import","source":"C:\\x.zip"}"#,
+        r#"{"action":"project","project":"a"}"#,
+        r#"{"action":"manifest","project":"a","manifest":{"name":"a","version":"1","author":"","description":"","url":"","requires":[],"incompatible":[]}}"#,
+        r#"{"action":"read","project":"a","path":"f"}"#,
+        r#"{"action":"write","project":"a","path":"f","content":"","expected":"h"}"#,
+        r#"{"action":"new_file","project":"a","path":"f"}"#,
+        r#"{"action":"rename","project":"a","from":"f","to":"g"}"#,
+        r#"{"action":"delete","project":"a","path":"f"}"#,
+        r#"{"action":"version","project":"a","label":""}"#,
+        r#"{"action":"diff","project":"a","path":"f","version":"1","other":null}"#,
+        r#"{"action":"restore","project":"a","version":"1"}"#,
+        r#"{"action":"package","project":"a","dest":"C:\\p.zip"}"#,
+        r#"{"action":"git_init","project":"a"}"#,
+        r#"{"action":"git_commit","project":"a","message":"m"}"#,
+    ] {
+        serde_json::from_str::<mandy_core::modules::workspace::Request>(json).unwrap_or_else(|e| panic!("{json} : {e}"));
+    }
+}

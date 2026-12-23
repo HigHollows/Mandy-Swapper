@@ -21,8 +21,22 @@ export async function install() {
     categories: ["Divers", "Gameplay", "Graphismes", "Sons"], history: [{ ts: now - 500, kind: "x", message: "Événement de démonstration" }],
     settings: { onboarded: "1", banner_image: localStorage.getItem("demoBanner") ?? "" }, notices: ["DONNÉES DE DÉMONSTRATION — aucune donnée réelle"], data_dir: "D:\\Demo",
   };
-  backend.invoke = async <T,>(cmd: string, args?: unknown) => (cmd === "state" ? structuredClone(state) : cmd === "read_image" ? (args as { path: string }).path : cmd === "diagnose" ? [{ label: "Exemple", status: "ok", detail: "démo" }] : cmd === "temp_files" ? [] : cmd === "perf_live" ? demoLive() : cmd === "perf_sessions" ? demoSessions(now) : cmd === "perf_points" ? Array.from({ length: 60 }, (_, i) => ({ t: i, fps: 60 + 8 * Math.sin(i / 5), frametime_ms: 16, cpu_pct: 40 + (i % 9), gpu_pct: 90 + (i % 5), gpu_temp_c: 60 + i / 10, gpu_power_w: 180, vram_bytes: 7e9, ram_bytes: 9e9 })) : cmd === "overlay_config" ? {} : cmd === "mod_history" ? [[now - 600, "Mod activé : Exemple visuel"]] : /^mods?_(set_enabled|uninstall)$/.test(cmd) ? { changes: [{ action: "désactiver", path: "D:/Demo/plugins/exemple.asi", note: "démo" }], warnings: [] } : cmd === "gfx_get" ? { settings_path: "D:/Demo/settings.ini", config_path: "D:/Demo/launcher-config.json", launch: { console: "series-x", resolution: "1920x1080", vsync: false, prepareMode: "balanced" }, settings: [["frame_rate","60"],["upscaler","dlss"],["upscaler_mode","native"],["ray_reconstruction","on"],["frame_generation","4x"],["frame_generator","dlss"],["reflex","on"],["motion_blur","off"],["texture_quality","high"],["water_quality","high"]].map(([key, value]) => ({ key, value })) } : undefined) as T;
+  backend.invoke = async <T,>(cmd: string, args?: unknown) => (cmd === "state" ? structuredClone(state) : cmd === "read_image" ? (args as { path: string }).path : cmd === "diagnose" ? [{ label: "Exemple", status: "ok", detail: "démo" }] : cmd === "temp_files" ? [] : cmd === "dev" ? demoDev(now, (args as { request: { action: string } }).request.action) : cmd === "perf_live" ? demoLive() : cmd === "perf_sessions" ? demoSessions(now) : cmd === "perf_points" ? Array.from({ length: 60 }, (_, i) => ({ t: i, fps: 60 + 8 * Math.sin(i / 5), frametime_ms: 16, cpu_pct: 40 + (i % 9), gpu_pct: 90 + (i % 5), gpu_temp_c: 60 + i / 10, gpu_power_w: 180, vram_bytes: 7e9, ram_bytes: 9e9 })) : cmd === "overlay_config" ? {} : cmd === "mod_history" ? [[now - 600, "Mod activé : Exemple visuel"]] : /^mods?_(set_enabled|uninstall)$/.test(cmd) ? { changes: [{ action: "désactiver", path: "D:/Demo/plugins/exemple.asi", note: "démo" }], warnings: [] } : cmd === "gfx_get" ? { settings_path: "D:/Demo/settings.ini", config_path: "D:/Demo/launcher-config.json", launch: { console: "series-x", resolution: "1920x1080", vsync: false, prepareMode: "balanced" }, settings: [["frame_rate","60"],["upscaler","dlss"],["upscaler_mode","native"],["ray_reconstruction","on"],["frame_generation","4x"],["frame_generator","dlss"],["reflex","on"],["motion_blur","off"],["texture_quality","high"],["water_quality","high"]].map(([key, value]) => ({ key, value })) } : undefined) as T;
   backend.listen = async () => () => {};
+}
+
+/** Projet d'atelier FICTIF. */
+function demoDev(now: number, action: string) {
+  const project = { id: "Demo", name: "Mod de démonstration", version: "0.2.0" };
+  if (action === "list") return { root: "D:\\Demo\\Projets", projects: [project] };
+  if (action === "read") return { text: "-- Script de démonstration\nlocal actif = true\n\nlocal function saluer(nom)\n  print(\"Bonjour \" .. nom)\nend\n", size: 120, sha256: "demo" };
+  if (action === "diff") return [{ tag: " ", text: "-- Script de démonstration" }, { tag: "-", text: "local actif = false" }, { tag: "+", text: "local actif = true" }];
+  return {
+    id: "Demo", path: "D:\\Demo\\Projets\\Demo", manifest: { name: project.name, version: project.version, author: "Démo", description: "", url: "", requires: [], incompatible: [] },
+    files: [{ path: "mandy-mod.json", size: 240 }, { path: "README.md", size: 30 }, { path: "scripts/demo.luau", size: 120 }],
+    versions: [{ id: "1", version: "0.1.0", label: "première", created: now - 86400, files: 3 }], history: [{ ts: now - 60, message: "Modifié : scripts/demo.luau" }],
+    git: { available: true, repo: true, changes: [" M scripts/demo.luau"], log: ["a1b2c3d Première version"] },
+  };
 }
 
 /** Mesures SYNTHÉTIQUES, réservées à la prévisualisation de l'interface. */

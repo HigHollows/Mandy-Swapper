@@ -330,7 +330,7 @@ pub fn plan(names: &[String]) -> Plan {
         })
         .collect();
     let recognized = files.iter().any(|f| !f.root.is_empty())
-        && files.iter().all(|f| !f.root.is_empty() || DOC_EXT.contains(&ext(&f.source).as_str()) || RUNNABLE.contains(&ext(&f.source).as_str()));
+        && files.iter().all(|f| !f.root.is_empty() || f.source == "mandy-mod.json" || DOC_EXT.contains(&ext(&f.source).as_str()) || RUNNABLE.contains(&ext(&f.source).as_str()));
     if !recognized {
         warnings.push("Structure non reconnue en totalité : vérifiez la destination de chaque fichier.".into());
     }

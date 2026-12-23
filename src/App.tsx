@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Activity, Archive, BarChart3, Boxes, ClipboardCheck, Download, LayoutGrid, Layers, Search, Settings as Cog, Wrench, Gauge } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Activity, Archive, BarChart3, Boxes, ClipboardCheck, CodeXml, Download, LayoutGrid, Layers, Search, Settings as Cog, Wrench, Gauge } from "lucide-react";
 import { call, on } from "./lib/api";
 import { setLocale, t } from "./lib/i18n";
 import type { AppState, Report } from "./lib/types";
@@ -18,11 +18,13 @@ import Onboarding from "./pages/Onboarding";
 import BuildSheet from "./pages/BuildSheet";
 import logo from "./assets/logo.png";
 
+const Workshop = lazy(() => import("./pages/Workshop"));
+
 const PAGES = [
   ["library", "Bibliothèque", LayoutGrid, Library], ["preparation", "Préparation", ClipboardCheck, Preparation],
   ["mods", "Mods", Boxes, Mods], ["profiles", "Profils", Layers, Profiles], ["saves", "Sauvegardes", Archive, Saves],
   ["downloads", "Téléchargements", Download, Downloads], ["stats", "Statistiques", BarChart3, Stats], ["perf", "Performances", Gauge, Performance],
-  ["tools", "Outils", Wrench, Tools], ["settings", "Paramètres", Cog, Settings],
+  ["tools", "Outils", Wrench, Tools], ["workshop", "Atelier", CodeXml, Workshop], ["settings", "Paramètres", Cog, Settings],
 ] as const;
 
 type Ask = { title: string; body: ReactNode; action: string; disabled?: boolean; done: (ok: boolean) => void };
@@ -150,7 +152,7 @@ export default function App() {
             <Search size={14} /><span className="flex-1">{t("Rechercher")}</span><kbd className="text-[10px]">Ctrl K</kbd>
           </button>
           {PAGES.map(([id, label, Icon], i) => (
-            <button key={id} onClick={() => setPage(id)} title={`${t(label)} (Ctrl ${i + 1})`} aria-current={page === id}
+            <button key={id} onClick={() => setPage(id)} title={i < 9 ? `${t(label)} (Ctrl ${i + 1})` : t(label)} aria-current={page === id}
               className={`relative mb-0.5 flex h-10 items-center gap-3 rounded-lg px-3 transition-colors ${page === id ? "bg-raised text-ink" : "text-dim hover:bg-panel hover:text-ink"}`}>
               {page === id && <span className="absolute -left-3 h-5 w-0.5 rounded-r bg-accent" />}
               <Icon size={17} strokeWidth={1.75} className={page === id ? "text-accent" : ""} />
@@ -165,7 +167,7 @@ export default function App() {
         </nav>
         <main className="min-w-0 flex-1 overflow-auto px-8 py-7">
           {state.notices.map((n) => <p key={n} className="mb-4 rounded-lg border border-line border-l-2 border-l-warn bg-panel px-3 py-2 text-[13px]">{n}</p>)}
-          <div key={page} className="rise mx-auto max-w-6xl"><Page /></div>
+          <div key={page} className="rise mx-auto max-w-6xl"><Suspense fallback={null}><Page /></Suspense></div>
         </main>
       </div>
 

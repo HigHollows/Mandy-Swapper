@@ -7,6 +7,7 @@ pub mod icon;
 pub mod modlogo;
 pub mod perf;
 pub mod telemetry;
+pub mod workspace;
 pub mod mods;
 pub mod playtime;
 pub mod process;

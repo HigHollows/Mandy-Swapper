@@ -3,7 +3,7 @@
 use base64::Engine;
 use crate::perf::{self, Perf};
 use mandy_core::fsx::{self, Report};
-use mandy_core::{archive, builds, db, diagnostics, downloads, gfx, modlogo, mods, playtime, process, profiles, saves, scanner, snapshots, tools, Ctx};
+use mandy_core::{archive, builds, db, diagnostics, downloads, gfx, modlogo, mods, playtime, process, profiles, saves, scanner, snapshots, tools, workspace, Ctx};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -514,6 +514,13 @@ fn overlay_apply(app: State<App>, handle: AppHandle, perf_state: State<Perf>) ->
     e(perf::apply(&handle, &app.ctx, &perf_state))
 }
 
+/// Atelier de mods. Les actions possibles sont celles de `workspace::Request`, rien d'autre.
+#[tauri::command(async)]
+fn dev(handle: AppHandle, request: workspace::Request) -> R<Value> {
+    let root = handle.path().document_dir().map_err(|x| x.to_string())?.join("Mandy Swapper").join("Projets");
+    e(workspace::handle(&root, request))
+}
+
 #[tauri::command(async)]
 fn category_set(app: State<App>, name: String, remove: bool) -> R<()> {
     with(&app, |_, c| {
@@ -952,7 +959,7 @@ pub fn run() {
             export_config, import_config, backup_database, read_image, check_update, install_update, gfx_get, gfx_save,
             shaders_prepare, shaders_cancel, mods_set_enabled, mods_uninstall, mod_logo, mod_history, mod_list_export, mod_list_import,
             perf_live, perf_sessions, perf_points, perf_remove, perf_export, perf_record, perf_stop, perf_presentmon, overlay_toggle,
-            overlay_edit, overlay_config, overlay_apply
+            overlay_edit, overlay_config, overlay_apply, dev
         ])
         .run(tauri::generate_context!())
         .expect("démarrage de Mandy Swapper impossible");
