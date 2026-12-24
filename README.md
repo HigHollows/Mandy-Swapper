@@ -19,26 +19,28 @@ Lancez, réglez, moddez et surveillez vos installations depuis une seule applica
 ---
 
 > [!IMPORTANT]
-> Mandy Swapper **ne contient pas le jeu** et n'en télécharge aucun. Il gère les installations **déjà présentes sur votre PC**. Projet indépendant, sans lien avec Rockstar Games ni Take-Two.
+> **Mandy Swapper n'a aucun lien avec Rockstar Games ni Take-Two Interactive.** Il n'est ni affilié, ni approuvé, ni soutenu par eux.
+>
+> Il **ne contient, ne télécharge et ne distribue aucun fichier de jeu ni aucun fichier piraté**. Il gère uniquement les installations déjà présentes sur votre PC.
 
 <a id="fonctionnalites"></a>
 
 ## <img src="docs/icons/info.svg" width="22" align="center" alt=""> Ce que vous pouvez faire
 
-| | Page | Ce qu'elle vous apporte |
-|:---:|---|---|
-| <img src="docs/icons/bibliotheque.svg" width="22" alt=""> | **Bibliothèque** | Vos installations détectées automatiquement, prêtes à lancer, avec leurs réglages graphiques |
-| <img src="docs/icons/preparation.svg" width="22" alt=""> | **Préparation** | Un contrôle complet avant de jouer |
-| <img src="docs/icons/mods.svg" width="22" alt=""> | **Mods** | Installer, activer, retirer, et repérer les conflits |
-| <img src="docs/icons/profils.svg" width="22" alt=""> | **Profils** | Une sélection de mods différente pour chaque envie |
-| <img src="docs/icons/sauvegardes.svg" width="22" alt=""> | **Sauvegardes** | Copier et restaurer votre progression |
-| <img src="docs/icons/telechargements.svg" width="22" alt=""> | **Téléchargements** | Des téléchargements sécurisés, jamais exécutés tout seuls |
-| <img src="docs/icons/statistiques.svg" width="22" alt=""> | **Statistiques** | Votre temps de jeu et vos parties |
-| <img src="docs/icons/performances.svg" width="22" alt=""> | **Performances** | Processeur, carte graphique et mémoire, à l'écran pendant le jeu |
-| <img src="docs/icons/outils.svg" width="22" alt=""> | **Outils** | Espace disque, comparaison, configurations et nettoyage |
-| <img src="docs/icons/atelier.svg" width="22" alt=""> | **Atelier** | Créer et modifier vos propres mods |
-| <img src="docs/icons/debogage.svg" width="22" alt=""> | **Débogage** | Comprendre pourquoi un jeu ou un mod ne fonctionne pas |
-| <img src="docs/icons/donnees.svg" width="22" alt=""> | **Données** | Explorer les fichiers du jeu sans rien risquer |
+| Page | Ce qu'elle vous apporte |
+|---|---|
+| <img src="docs/icons/bibliotheque.svg" width="22" alt="">&nbsp;&nbsp;**Bibliothèque** | Vos installations détectées automatiquement, prêtes à lancer, avec leurs réglages graphiques |
+| <img src="docs/icons/preparation.svg" width="22" alt="">&nbsp;&nbsp;**Préparation** | Un contrôle complet avant de jouer |
+| <img src="docs/icons/mods.svg" width="22" alt="">&nbsp;&nbsp;**Mods** | Installer, activer, retirer, et repérer les conflits |
+| <img src="docs/icons/profils.svg" width="22" alt="">&nbsp;&nbsp;**Profils** | Une sélection de mods différente pour chaque envie |
+| <img src="docs/icons/sauvegardes.svg" width="22" alt="">&nbsp;&nbsp;**Sauvegardes** | Copier et restaurer votre progression |
+| <img src="docs/icons/telechargements.svg" width="22" alt="">&nbsp;&nbsp;**Téléchargements** | Des téléchargements sécurisés, jamais exécutés tout seuls |
+| <img src="docs/icons/statistiques.svg" width="22" alt="">&nbsp;&nbsp;**Statistiques** | Votre temps de jeu et vos parties |
+| <img src="docs/icons/performances.svg" width="22" alt="">&nbsp;&nbsp;**Performances** | Processeur, carte graphique et mémoire, à l'écran pendant le jeu |
+| <img src="docs/icons/outils.svg" width="22" alt="">&nbsp;&nbsp;**Outils** | Espace disque, comparaison, configurations et nettoyage |
+| <img src="docs/icons/atelier.svg" width="22" alt="">&nbsp;&nbsp;**Atelier** | Créer et modifier vos propres mods |
+| <img src="docs/icons/debogage.svg" width="22" alt="">&nbsp;&nbsp;**Débogage** | Comprendre pourquoi un jeu ou un mod ne fonctionne pas |
+| <img src="docs/icons/donnees.svg" width="22" alt="">&nbsp;&nbsp;**Données** | Explorer les fichiers du jeu sans rien risquer |
 
 <a id="installation"></a>
 
