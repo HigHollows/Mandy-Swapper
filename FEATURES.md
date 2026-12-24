@@ -28,6 +28,12 @@
 | Mise à jour signée via GitHub | Écrit | fichier signé produit ; installation d’une mise à jour vérifiable seulement après deux releases |
 | Français / anglais | Partiel | messages du moteur (diagnostic, erreurs, historique) en français seulement |
 | Thèmes, images personnalisées, recherche, raccourcis, glisser-déposer | Écrit | |
+| Mesures du PC, sessions de performance | Testé (réel) | températures du processeur non exposées |
+| Overlay | Écrit | jamais vérifié par-dessus le jeu en plein écran exclusif |
+| Images par seconde (PresentMon) | Testé (lecture d'une sortie réelle) | jamais mesurées avec le jeu dans Mandy |
+| Atelier de mods | Testé (faux projets) | dans l'application réelle : ouverture de la page seulement |
+| Débogage : journaux, activité, rapport | Testé (réel) | plantages testés sur des exemples |
+| Explorateur de données | Testé (réel, en lecture) | intégrité et comparaison sur faux dossiers |
 
 ## Non réalisé
 - Icône dans la zone de notification et démarrage minimisé ; notifications Windows (seules les notifications internes existent).
